@@ -59,9 +59,9 @@ now" means within the last 15 minutes. Positions can be a few minutes behind.
 
 ### Being prepared now
 
-Below your own tracks, open **Being prepared now in Norway** to see every track with a machine that
+Below your own tracks, switch **Being prepared now in Norway** to **ON** to see every track with a machine that
 reported in the last 15 minutes, nearest first. Tap a row to show it on the map. The list is only
-looked up while it is open, and is refreshed at most every 3 minutes.
+looked up while it is on, and is refreshed at most every 3 minutes.
 
 ## 5. Favourites
 

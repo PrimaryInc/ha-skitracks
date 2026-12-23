@@ -12,7 +12,7 @@ const LIVE_KEY = "skitracks-card-live-open";
 const TEXT = {
   en: {
     sport: "Cross-country skiing",
-    liveTitle: "Being prepared now in Norway", liveNone: "No machines are working right now.",
+    on: "ON", off: "OFF", liveTitle: "Being prepared now in Norway", liveNone: "No machines are working right now.",
     favorites: "Show or hide favourites", addFav: "Add to favourites", removeFav: "Remove from favourites",
     noFav: "Tap ☆ on a track to add it here.", favFailed: "Could not save favourite",
     title: "Ski tracks", find: "Find a cross-country track, club or place…", zoomIn: "Zoom in", zoomOut: "Zoom out",
@@ -29,7 +29,7 @@ const TEXT = {
   },
   no: {
     sport: "Langrenn",
-    liveTitle: "Prepareres nå i Norge", liveNone: "Ingen maskiner er ute akkurat nå.",
+    on: "PÅ", off: "AV", liveTitle: "Prepareres nå i Norge", liveNone: "Ingen maskiner er ute akkurat nå.",
     favorites: "Vis eller skjul favoritter", addFav: "Legg til i favoritter", removeFav: "Fjern fra favoritter",
     noFav: "Trykk ☆ på en løype for å legge den her.", favFailed: "Kunne ikke lagre favoritt",
     title: "Skiløyper", find: "Finn langrennsløype, klubb eller sted…", zoomIn: "Zoom inn", zoomOut: "Zoom ut",
@@ -137,8 +137,8 @@ const STYLE = `
   .sub{font-size:.8em;color:var(--secondary-text-color)}
   .right{text-align:right;white-space:nowrap}
   .msg{padding:16px}
-  .livehead{display:block;width:100%;text-align:left;font-weight:600;padding:10px 16px;border:0;border-radius:0;
-    border-top:1px solid var(--divider-color);background:transparent}
+  .livehead{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--divider-color)}
+  .livehead span{flex:1;font-weight:600}
   .find{position:relative;padding:0 16px 10px}
   .find input{box-sizing:border-box;width:100%;font:inherit;color:var(--primary-text-color);
     background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px}
@@ -316,13 +316,23 @@ class SkitracksCard extends HTMLElement {
     }
     this._list = el("div", "list");
     this._list.hidden = !this._config.show_list;
-    this._liveHead = el("button", "livehead");
+    this._liveHead = el("div", "livehead");
     this._liveHead.hidden = !this._config.show_list;
-    this._liveHead.addEventListener("click", () => {
-      try { localStorage.setItem(LIVE_KEY, this._liveOpen ? "0" : "1"); } catch { return; }
-      this._renderLive();
-      this._loadLive();
+    const toggle = el("div", "lang");
+    toggle.setAttribute("role", "group");
+    toggle.setAttribute("aria-label", this._t.liveTitle);
+    this._livePills = [true, false].map((on) => {
+      const pill = el("button", "", on ? this._t.on : this._t.off);
+      pill.addEventListener("click", () => {
+        try { localStorage.setItem(LIVE_KEY, on ? "1" : "0"); } catch { return; }
+        this._renderLive();
+        this._loadLive();
+      });
+      toggle.append(pill);
+      return pill;
     });
+    this._liveText = el("span");
+    this._liveHead.append(this._liveText, toggle);
     this._liveList = el("div", "list");
     card.append(head, find, this._favs, this._map, legend, this._list, this._liveHead, this._liveList);
     this._renderLive();
@@ -362,7 +372,7 @@ class SkitracksCard extends HTMLElement {
     try { return localStorage.getItem(LIVE_KEY) === "1"; } catch { return false; }
   }
 
-  // Only fetched while the section is open, since it looks up every working machine.
+  // Only fetched while switched on, since it looks up every working machine.
   async _loadLive() {
     if (!this._config.show_list || !this._liveOpen || this._liveBusy) return;
     this._liveBusy = true;
@@ -380,8 +390,8 @@ class SkitracksCard extends HTMLElement {
   _renderLive() {
     const open = this._liveOpen;
     const count = open && this._live ? ` (${this._live.length})` : "";
-    this._liveHead.textContent = `${open ? "▾" : "▸"} ${this._t.liveTitle}${count}`;
-    this._liveHead.setAttribute("aria-expanded", String(open));
+    this._liveText.textContent = `${this._t.liveTitle}${count}`;
+    this._livePills.forEach((pill, i) => pill.setAttribute("aria-pressed", String(open === (i === 0))));
     this._liveList.hidden = !open || !this._config.show_list;
     if (!open) return;
     if (!this._live) {
