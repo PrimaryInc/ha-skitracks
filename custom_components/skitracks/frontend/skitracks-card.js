@@ -10,9 +10,10 @@ const AGES = [
 const FAV_KEY = "skitracks-card-favorites-shown";
 const TEXT = {
   en: {
+    sport: "Cross-country skiing",
     favorites: "Show or hide favourites", addFav: "Add to favourites", removeFav: "Remove from favourites",
     noFav: "Tap ☆ on a track to add it here.", favFailed: "Could not save favourite",
-    title: "Ski tracks", find: "Find a ski track, club or place…", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    title: "Ski tracks", find: "Find a cross-country track, club or place…", zoomIn: "Zoom in", zoomOut: "Zoom out",
     showMine: "Show all my tracks", myPosition: "My position", searchArea: "Search this area",
     loading: "Loading tracks…", retry: "Failed, try again", noHits: "No matches.", showArea: "show area",
     searchFailed: "Search failed", loadFailed: "Could not load tracks", noneRadius: "No tracks within the radius.",
@@ -25,9 +26,10 @@ const TEXT = {
     },
   },
   no: {
+    sport: "Langrenn",
     favorites: "Vis eller skjul favoritter", addFav: "Legg til i favoritter", removeFav: "Fjern fra favoritter",
     noFav: "Trykk ☆ på en løype for å legge den her.", favFailed: "Kunne ikke lagre favoritt",
-    title: "Skiløyper", find: "Finn skiløype, klubb eller sted…", zoomIn: "Zoom inn", zoomOut: "Zoom ut",
+    title: "Skiløyper", find: "Finn langrennsløype, klubb eller sted…", zoomIn: "Zoom inn", zoomOut: "Zoom ut",
     showMine: "Vis alle mine løyper", myPosition: "Min posisjon", searchArea: "Søk i dette området",
     loading: "Henter løyper…", retry: "Feilet, prøv igjen", noHits: "Ingen treff.", showArea: "vis området",
     searchFailed: "Søket feilet", loadFailed: "Kunne ikke hente løyper", noneRadius: "Ingen løyper innenfor radiusen.",
@@ -113,7 +115,8 @@ const el = (tag, cls, text) => {
 const STYLE = `
   ha-card{overflow:hidden}
   .head{display:flex;gap:8px;align-items:center;padding:12px 16px}
-  .title{flex:1;font-size:1.2em;font-weight:600}
+  .heading{flex:1;min-width:0}
+  .title{font-size:1.2em;font-weight:600}
   select,button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);
     border:1px solid var(--divider-color);border-radius:8px;padding:4px 10px;cursor:pointer}
   .map{position:relative;touch-action:none;cursor:grab;background:#e8eef0;overflow:hidden}
@@ -240,7 +243,9 @@ class SkitracksCard extends HTMLElement {
       pill.addEventListener("click", () => this._setLanguage(code));
       language.append(pill);
     }
-    head.append(this._title, this._picker, language);
+    const heading = el("div", "heading");
+    heading.append(this._title, el("div", "sub", this._t.sport));
+    head.append(heading, this._picker, language);
     if (this._entries) this._fillPicker();
 
     const find = el("div", "find");
