@@ -1,0 +1,125 @@
+"""Pure helpers that turn API data into what the card and sensors need."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import math
+from typing import Any
+
+KM_PER_DEG = 111.32
+
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(a))
+
+
+def bounding_box(lat: float, lon: float, radius_km: float) -> dict[str, float]:
+    dlat = radius_km / KM_PER_DEG
+    dlon = radius_km / (KM_PER_DEG * max(math.cos(math.radians(lat)), 0.01))
+    return {"MinLat": lat - dlat, "MaxLat": lat + dlat, "MinLon": lon - dlon, "MaxLon": lon + dlon}
+
+
+def parse_time(value: str | None) -> datetime | None:
+    """The API sends UTC without a zone suffix, sometimes with fractions."""
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def simplify(points: list[list[float]], tolerance_m: float = 6.0) -> list[list[float]]:
+    """Douglas-Peucker, so the card gets far fewer points than the API sends."""
+    if len(points) < 3:
+        return points
+    scale_y = KM_PER_DEG * 1000
+    scale_x = scale_y * math.cos(math.radians(points[0][0]))
+    xy = [(p[1] * scale_x, p[0] * scale_y) for p in points]
+    keep = {0, len(points) - 1}
+    stack = [(0, len(points) - 1)]
+    while stack:
+        first, last = stack.pop()
+        ax, ay = xy[first]
+        dx, dy = xy[last][0] - ax, xy[last][1] - ay
+        length = dx * dx + dy * dy
+        worst, index = 0.0, 0
+        for i in range(first + 1, last):
+            px, py = xy[i][0] - ax, xy[i][1] - ay
+            t = max(0.0, min(1.0, (px * dx + py * dy) / length)) if length else 0.0
+            d = math.hypot(px - t * dx, py - t * dy)
+            if d > worst:
+                worst, index = d, i
+        if worst > tolerance_m:
+            keep.add(index)
+            stack += [(first, index), (index, last)]
+    return [points[i] for i in sorted(keep)]
+
+
+def build_network(raw: dict[str, Any], lat: float, lon: float, now: datetime) -> dict[str, Any]:
+    """Summarise one track network.
+
+    Lines are split into runs that were groomed within the same hour, which is
+    all the resolution the age colours need. Distance is to the nearest point.
+    """
+    day_ago = now - timedelta(hours=24)
+    total = fresh = 0.0
+    nearest: float | None = None
+    latest = parse_time(raw.get("LastMaintainedTimeUTC"))
+    runs: list[dict[str, Any]] = []
+    for segment in raw.get("RouteSegments") or []:
+        points = sorted(segment.get("Lines") or [], key=lambda p: p.get("SequenceNo", 0))
+        points = [p for p in points if p.get("Latitude") and p.get("Longitude")]
+        run: dict[str, Any] | None = None
+        for a, b in zip(points, points[1:]):
+            groomed = parse_time(a.get("LastMaintainedTimeUTC"))
+            km = distance_km(a["Latitude"], a["Longitude"], b["Latitude"], b["Longitude"])
+            total += km
+            if groomed and groomed >= day_ago:
+                fresh += km
+            if groomed and (latest is None or groomed > latest):
+                latest = groomed
+            hour = groomed.strftime("%Y-%m-%dT%H:00:00Z") if groomed else None
+            if run is None or run["t"] != hour:
+                run = {"t": hour, "p": [[a["Latitude"], a["Longitude"]]]}
+                runs.append(run)
+            run["p"].append([b["Latitude"], b["Longitude"]])
+        for p in points:
+            d = distance_km(lat, lon, p["Latitude"], p["Longitude"])
+            nearest = d if nearest is None else min(nearest, d)
+    for run in runs:
+        run["p"] = [[round(y, 5), round(x, 5)] for y, x in simplify(run["p"])]
+    if nearest is None:
+        nearest = distance_km(lat, lon, raw["Latitude"], raw["Longitude"])
+    return {
+        "id": raw["RouteNetworkID"],
+        "name": (raw.get("Name") or "").strip(),
+        "club": raw.get("Association") or "",
+        "lat": raw["Latitude"],
+        "lon": raw["Longitude"],
+        "distance_km": round(nearest, 1),
+        "last_groomed": latest.isoformat() if latest else None,
+        "total_km": round(total, 1),
+        "groomed_24h_km": round(fresh, 1),
+        "runs": runs,
+    }
+
+
+def active_groomers(
+    raw: list[dict[str, Any]], lat: float, lon: float, radius_km: float, now: datetime
+) -> list[dict[str, Any]]:
+    """Grooming machines in the area that reported a position in the last hour."""
+    out = []
+    for item in raw:
+        seen = parse_time(item.get("LastPositionTimeUTC"))
+        y, x = item.get("LastGPSLat"), item.get("LastGPSLon")
+        if not seen or not y or not x or now - seen > timedelta(hours=1):
+            continue
+        if distance_km(lat, lon, y, x) > radius_km:
+            continue
+        out.append({"name": item.get("Description") or "", "lat": y, "lon": x, "seen": seen.isoformat()})
+    return out

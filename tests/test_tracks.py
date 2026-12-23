@@ -1,0 +1,55 @@
+import datetime
+import importlib.util
+import pathlib
+
+spec = importlib.util.spec_from_file_location(
+    "tracks", pathlib.Path(__file__).parent.parent / "custom_components/skitracks/tracks.py"
+)
+tracks = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tracks)
+
+NOW = datetime.datetime(2026, 12, 23, 12, tzinfo=datetime.timezone.utc)
+
+
+def _point(seq, lat, when):
+    return {"SequenceNo": seq, "Latitude": lat, "Longitude": 10.0, "LastMaintainedTimeUTC": when}
+
+
+def test_parse_time():
+    assert tracks.parse_time("2026-12-23T08:02:14.123").hour == 8
+    assert tracks.parse_time(None) is None
+    assert tracks.parse_time("garbage") is None
+
+
+def test_simplify_drops_points_on_a_straight_line():
+    assert tracks.simplify([[63.0, 10.0], [63.001, 10.0], [63.002, 10.0]]) == [[63.0, 10.0], [63.002, 10.0]]
+
+
+def test_build_network():
+    raw = {
+        "RouteNetworkID": 1, "Name": " Test ", "Latitude": 63.0, "Longitude": 10.0,
+        "RouteSegments": [{"Lines": [
+            _point(2, 63.01, "2026-12-20T10:00:00"),
+            _point(1, 63.00, "2026-12-23T10:00:00"),
+            _point(3, 63.02, None),
+        ]}],
+    }
+    net = tracks.build_network(raw, 63.0, 10.0, NOW)
+    assert net["name"] == "Test"
+    assert net["distance_km"] == 0
+    assert net["last_groomed"] == "2026-12-23T10:00:00+00:00"
+    assert net["total_km"] == 2.2
+    assert net["groomed_24h_km"] == 1.1
+    assert [r["t"] for r in net["runs"]] == ["2026-12-23T10:00:00Z", "2026-12-20T10:00:00Z"]
+
+
+def test_build_network_without_segments():
+    net = tracks.build_network({"RouteNetworkID": 1, "Latitude": 63.0, "Longitude": 10.0}, 63.0, 10.0, NOW)
+    assert net["last_groomed"] is None and net["runs"] == []
+
+
+def test_active_groomers_filters_old_and_far():
+    def machine(lat, when):
+        return {"LastGPSLat": lat, "LastGPSLon": 10.0, "LastPositionTimeUTC": when}
+    raw = [machine(63.0, "2026-12-23T11:30:00"), machine(63.0, "2026-12-23T09:00:00"), machine(65.0, "2026-12-23T11:30:00")]
+    assert len(tracks.active_groomers(raw, 63.0, 10.0, 10, NOW)) == 1

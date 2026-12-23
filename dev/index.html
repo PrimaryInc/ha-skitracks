@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font:14px sans-serif;margin:12px;--divider-color:#ddd;--card-background-color:#fff;--secondary-text-color:#667;--secondary-background-color:#eef}
+ha-card{display:block;border:1px solid #ddd;border-radius:12px;max-width:720px}</style>
+<skitracks-card></skitracks-card>
+<script src="../custom_components/skitracks/frontend/skitracks-card.js"></script>
+<script>
+const card = document.querySelector("skitracks-card");
+card.setConfig({});
+card.hass = { callWS: async (m) => m.type === "skitracks/entries"
+  ? [{ entry_id: "dev", title: "dev" }] : (await fetch("data.json")).json() };
+</script>

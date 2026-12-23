@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Skitracks",
+        "menu_options": {
+          "nearby": "Show tracks near a location",
+          "selected": "Pick specific tracks"
+        }
+      },
+      "nearby": {
+        "title": "Tracks near a location",
+        "description": "Pick your home zone, or a person or phone tracker to follow where you are.",
+        "data": {
+          "location_entity": "Location to search around",
+          "radius_km": "Radius"
+        }
+      },
+      "selected": {
+        "title": "Where to search",
+        "description": "Choose a place and radius, then tick the tracks you want.",
+        "data": {
+          "location_entity": "Location to search around",
+          "radius_km": "Radius"
+        }
+      },
+      "pick": {
+        "title": "Choose tracks",
+        "data": {
+          "networks": "Track networks"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach ViaTracks.",
+      "no_tracks": "No tracks found there. Try a larger radius.",
+      "choose_one": "Choose at least one track."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Skitracks",
+        "menu_options": {
+          "nearby": "Show tracks near a location",
+          "selected": "Pick specific tracks"
+        }
+      },
+      "nearby": {
+        "title": "Tracks near a location",
+        "description": "Pick your home zone, or a person or phone tracker to follow where you are.",
+        "data": {
+          "location_entity": "Location to search around",
+          "radius_km": "Radius"
+        }
+      },
+      "selected": {
+        "title": "Where to search",
+        "description": "Choose a place and radius, then tick the tracks you want.",
+        "data": {
+          "location_entity": "Location to search around",
+          "radius_km": "Radius"
+        }
+      },
+      "pick": {
+        "title": "Choose tracks",
+        "data": {
+          "networks": "Track networks"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach ViaTracks.",
+      "no_tracks": "No tracks found there. Try a larger radius.",
+      "choose_one": "Choose at least one track."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_groomed": {
+        "name": "Last groomed"
+      },
+      "groomed_24h": {
+        "name": "Groomed last 24 h"
+      }
+    }
+  }
+}
