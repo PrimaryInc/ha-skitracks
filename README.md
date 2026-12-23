@@ -1,8 +1,23 @@
 # Skitracks
 
-Home Assistant integration showing when Norwegian cross-country ski tracks were last groomed,
-using the public ViaTracks data behind [skiappen.no](https://skiappen.no). Unofficial; the API is
-undocumented and may change.
+**See which cross-country ski tracks in Norway have been groomed, and get told when a machine is out.**
+
+A Home Assistant integration with its own map card, using the public ViaTracks data behind
+[skiappen.no](https://skiappen.no). Unofficial; the API is undocumented and may change.
+
+- 🗺️ Map of tracks, coloured by how long ago they were groomed
+- 🚜 Grooming machines shown on the map while they are working
+- 🔍 Search any track, club or place
+- ⭐ Favourite tracks, with a "being prepared" sensor each
+- 🔔 Event for phone alerts when a machine starts on a favourite
+- 🇬🇧 🇳🇴 English and Norwegian
+
+Only tracks from clubs that use ViaTracks are shown.
+
+**[Read the user guide →](docs/GUIDE.md)**
+
+*På norsk: Viser når langrennsløyper i Norge sist ble preparert, og varsler når tråkkemaskinen er ute
+i en favorittløype.*
 
 ## Install
 
