@@ -25,7 +25,7 @@ from .favorites import Favorites
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 CARD_URL = f"/{DOMAIN}_static/skitracks-card.js"
-CARD_VERSION = "0.5.0"
+CARD_VERSION = "0.5.1"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

@@ -1,18 +1,30 @@
 # Skitracks
 
-Home Assistant integration showing when cross-country ski tracks were last groomed,
+Home Assistant integration showing when Norwegian cross-country ski tracks were last groomed,
 using the public ViaTracks data behind [skiappen.no](https://skiappen.no). Unofficial; the API is
 undocumented and may change.
 
+## Install
+
+1. In Home Assistant open **Settings → Marketplace** (HACS before 2026.11), choose **Custom repositories**,
+   and add `https://github.com/PrimaryInc/ha-skitracks` with type **Integration**.
+2. Download **Skitracks** and restart Home Assistant.
+3. Add **Skitracks** under **Settings → Devices & services**.
+
 ## Setup
 
-Copy `custom_components/skitracks` to `config/custom_components/`, restart, then add **Skitracks**
-under Settings → Devices & services. Choose one of:
+When adding the integration, choose one of:
 
 - **Tracks near a location**: your home zone, or a person or device tracker to follow.
 - **Specific tracks**: search around a place and tick the networks. Each gets its own sensor.
 
-The card has a search field (track, club or place name; places come from Kartverket) and a **Søk i dette området** button that\nappears when you move the map. Looking around does not change the entry or its sensors.\n\nCard:\n
+Then add the card to a dashboard. It is registered by the integration, so no dashboard resource is needed.
+
+The card has a search field (track, club or place name; places come from Kartverket) and a **Search this area** button that
+appears when you move the map. Looking around does not change the entry or its sensors.
+
+Card:
+
 ```yaml
 type: custom:skitracks-card
 # entry_id: ...   optional, otherwise a picker appears when there are several
