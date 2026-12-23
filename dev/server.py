@@ -23,8 +23,10 @@ def area(box):
     raw = call("Route/NetworksInArea", {**box, "IncludeSegments": True})["RouteNetworks"]
     nets = sorted((tracks.build_network(n, *HOME, now) for n in raw), key=lambda n: n["distance_km"])
     machines = call("Route/Maintainers")["RouteNetworkMaintainers"]
-    return {"title": "Ski tracks (dev)", "center": list(HOME), "networks": nets,
-            "groomers": tracks.active_groomers(machines, *HOME, 60, now)}
+    groomers = tracks.active_groomers(machines, *HOME, 2000, now)
+    groomers = [g for g in groomers if g["customer"] in {n["customer"] for n in nets}]
+    return {"title": "Ski tracks (dev)", "center": list(HOME),
+            "networks": tracks.with_machines(nets, groomers), "groomers": groomers}
 
 
 def answer(msg):

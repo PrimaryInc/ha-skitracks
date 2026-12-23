@@ -74,3 +74,14 @@ def test_place_hits_prefers_towns_and_skips_road_objects():
                 "representasjonspunkt": {"nord": 63.0, "øst": 10.0}}
     hits = tracks.place_hits([place("A kommune", "Kommune"), place("Akrysset", "Vegkryss"), place("A", "By")], 63.0, 10.0)
     assert [h["name"] for h in hits] == ["A", "A kommune"]
+
+
+def test_machine_is_matched_by_club_and_distance():
+    def net(customer):
+        return {"customer": customer, "runs": [{"p": [[63.0, 10.0]]}]}
+    machines = tracks.active_groomers(
+        [{"LastGPSLat": 63.0, "LastGPSLon": 10.0, "LastPositionTimeUTC": "2026-12-23T11:55:00", "CustomerID": 1}],
+        63.0, 10.0, 10, NOW)
+    assert machines[0]["state"] == "active"
+    near, other = tracks.with_machines([net(1), net(2)], machines)
+    assert near["machine"]["state"] == "active" and other["machine"] is None

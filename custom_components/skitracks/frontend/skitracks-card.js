@@ -15,7 +15,7 @@ const TEXT = {
     searchFailed: "Search failed", loadFailed: "Could not load tracks", noneRadius: "No tracks within the radius.",
     noneArea: "No tracks in this area.", inView: "Tracks in this map view", near: "Tracks near", away: "km away",
     lastDay: "km last 24 h", credit: "tracks", legend: ["< 3 h", "< 12 h", "< 24 h", "< 48 h", "< 7 d", "< 15 d", "older / unknown"],
-    unknown: "unknown", min: "min ago", hours: "h ago", days: "d ago", kinds: {
+    unknown: "unknown", now: "Being prepared now", recent: "Machine here within the last hour", machine: "Machine", min: "min ago", hours: "h ago", days: "d ago", kinds: {
       By: "City", Tettsted: "Town", Bygd: "Village", Tettbebyggelse: "Built-up area", Skisenter: "Ski centre",
       Alpinanlegg: "Alpine resort", Idrettsanlegg: "Sports ground", Utmarksnavn: "Outfield area",
       "Fjellområde": "Mountain area", Fjell: "Mountain", "Ås": "Hill", "Heiområde": "Moorland", Kommune: "Municipality",
@@ -28,7 +28,7 @@ const TEXT = {
     searchFailed: "Søket feilet", loadFailed: "Kunne ikke hente løyper", noneRadius: "Ingen løyper innenfor radiusen.",
     noneArea: "Ingen løyper i dette området.", inView: "Løyper i kartutsnittet", near: "Løyper ved", away: "km unna",
     lastDay: "km siste døgn", credit: "løyper", legend: ["< 3 t", "< 12 t", "< 24 t", "< 48 t", "< 7 d", "< 15 d", "eldre / ukjent"],
-    unknown: "ukjent", min: "min siden", hours: "t siden", days: "d siden", kinds: {},
+    unknown: "ukjent", now: "Prepareres nå", recent: "Maskin her siste timen", machine: "Maskin", min: "min siden", hours: "t siden", days: "d siden", kinds: {},
   },
 };
 const LANG_KEY = "skitracks-card-language";
@@ -48,6 +48,14 @@ const ago = (iso, t) => {
 const project = (lat, lon) => {
   const s = Math.sin((lat * Math.PI) / 180);
   return [(lon + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
+};
+// "Mon 15:15", with the date once it is more than a week old
+const when = (iso, lang) => {
+  const date = new Date(iso);
+  const old = Date.now() - date > 6 * 864e5;
+  return date.toLocaleString(lang === "no" ? "nb-NO" : "en-GB", {
+    ...(old ? { day: "numeric", month: "short" } : { weekday: "short" }), hour: "2-digit", minute: "2-digit",
+  });
 };
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -87,6 +95,8 @@ const STYLE = `
   .lang{display:flex;gap:2px;padding:2px;border:1px solid var(--divider-color);border-radius:999px;flex:none}
   .lang button{border:0;border-radius:999px;background:transparent;padding:3px 12px;font-size:.85em;font-weight:600}
   .lang button[aria-pressed="true"]{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);cursor:default}
+  .live{font-size:.8em;font-weight:600;color:#2e9d3a}
+  .live.recent{color:#d08a00}
   [hidden]{display:none!important}
 `;
 
@@ -381,12 +391,22 @@ class SkitracksCard extends HTMLElement {
       dot.style.background = colour(n.last_groomed);
       const name = el("div", "name");
       name.append(el("div", "", n.name), el("div", "sub", [n.club, `${n.distance_km} ${this._t.away}`].filter(Boolean).join(" · ")));
+      if (n.machine) {
+        const active = n.machine.state === "active";
+        name.append(el("div", active ? "live" : "live recent",
+          `● ${active ? this._t.now : this._t.recent} (${ago(n.machine.seen, this._t)})`));
+      }
       const right = el("div", "right");
-      right.append(el("div", "", ago(n.last_groomed, this._t)), el("div", "sub", `${n.groomed_24h_km} / ${n.total_km} ${this._t.lastDay}`));
+      const groomed = n.last_groomed ? `${ago(n.last_groomed, this._t)} · ${when(n.last_groomed, this._lang)}` : this._t.unknown;
+      right.append(el("div", "", groomed), el("div", "sub", `${n.groomed_24h_km} / ${n.total_km} ${this._t.lastDay}`));
       row.append(dot, name, right);
       row.addEventListener("click", () => {
-        this._selected = n.id;
-        this._fit(n);
+        this._selected = this._selected === n.id ? null : n.id;
+        if (this._selected) {
+          this._fit(n);
+          this._map.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        this._draw();
         this._renderList();
       });
       return row;
@@ -538,10 +558,18 @@ class SkitracksCard extends HTMLElement {
     // Oldest first, so freshly groomed tracks end up on top.
     const runs = this._shown.networks
       .flatMap((net) => net.runs.map((r) => ({ ...r, sel: net.id === this._selected })))
-      .sort((a, b) => (Date.parse(a.t) || 0) - (Date.parse(b.t) || 0));
+      .sort((a, b) => (a.sel - b.sel) || (Date.parse(a.t) || 0) - (Date.parse(b.t) || 0));
     const thick = Math.max(3.5, Math.min(6, v.z - 8));
-    for (const run of runs) stroke(run, run.sel ? "#13222a" : "#fff", thick + (run.sel ? 3 : 2));
-    for (const run of runs) stroke(run, colour(run.t), thick);
+    const chosen = runs.filter((r) => r.sel);
+    const others = chosen.length ? runs.filter((r) => !r.sel) : runs;
+    g.globalAlpha = chosen.length ? 0.3 : 1;
+    for (const run of others) stroke(run, "#fff", thick + 2);
+    for (const run of others) stroke(run, colour(run.t), thick);
+    g.globalAlpha = 1;
+    // A yellow halo and dark edge around the chosen track.
+    for (const run of chosen) stroke(run, "rgba(255,235,59,0.75)", thick + 12);
+    for (const run of chosen) stroke(run, "#13222a", thick + 4);
+    for (const run of chosen) stroke(run, colour(run.t), thick + 1);
 
     const dot = (lat, lon, fill, radius) => {
       const [x, y] = screen(lat, lon);
@@ -555,12 +583,20 @@ class SkitracksCard extends HTMLElement {
       return [x, y];
     };
     for (const machine of this._shown.groomers) {
-      const [x, y] = dot(machine.lat, machine.lon, "#13222a", 8);
+      const active = machine.state === "active";
+      const [x, y] = dot(machine.lat, machine.lon, active ? "#2e9d3a" : "#d08a00", active ? 11 : 9);
       g.fillStyle = "#fff";
       g.font = "bold 10px sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillText("P", x, y);
+      const label = `${machine.name || this._t.machine} · ${ago(machine.seen, this._t)}`;
+      g.font = "11px sans-serif";
+      const half = g.measureText(label).width / 2 + 4;
+      g.fillStyle = "#13222a";
+      g.fillRect(x - half, y + 13, half * 2, 16);
+      g.fillStyle = "#fff";
+      g.fillText(label, x, y + 21);
     }
     dot(...this._shown.center, "#e53935", 6);
     if (this._here) dot(...this._here, "#1e88e5", 6);

@@ -98,6 +98,7 @@ def build_network(raw: dict[str, Any], lat: float, lon: float, now: datetime) ->
     return {
         "id": raw["RouteNetworkID"],
         "name": (raw.get("Name") or "").strip(),
+        "customer": raw.get("CustomerID"),
         "club": raw.get("Association") or "",
         "lat": raw["Latitude"],
         "lon": raw["Longitude"],
@@ -173,5 +174,28 @@ def active_groomers(
             continue
         if distance_km(lat, lon, y, x) > radius_km:
             continue
-        out.append({"name": item.get("Description") or "", "lat": y, "lon": x, "seen": seen.isoformat()})
+        out.append({
+            "name": item.get("Description") or "", "lat": y, "lon": x, "seen": seen.isoformat(),
+            "customer": item.get("CustomerID"),
+            # Same split as Skiappen: reporting in the last 15 minutes means it is working.
+            "state": "active" if now - seen <= timedelta(minutes=15) else "standby",
+        })
+    return out
+
+
+def with_machines(networks: list[dict[str, Any]], machines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mark the networks a grooming machine is at.
+
+    A club owns several networks, so the machine must also be within 1 km of the track.
+    """
+    out = []
+    for net in networks:
+        here = [
+            m for m in machines
+            if m["customer"] == net["customer"] and any(
+                distance_km(m["lat"], m["lon"], y, x) <= 1 for run in net["runs"] for y, x in run["p"]
+            )
+        ]
+        best = min(here, key=lambda m: m["state"] != "active", default=None)
+        out.append({**net, "machine": {k: best[k] for k in ("name", "state", "seen")} if best else None})
     return out

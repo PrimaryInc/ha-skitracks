@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -54,6 +55,14 @@ async def search_places(session: ClientSession, query: str) -> list[dict]:
     return (data or {}).get("navn") or []
 
 
+_machines: tuple[float, list[dict]] | None = None
+
+
 async def maintainers(session: ClientSession) -> list[dict]:
+    """All grooming machines. Cached for a minute so open dashboards do not pile up requests."""
+    global _machines
+    if _machines and time.monotonic() - _machines[0] < 60:
+        return _machines[1]
     data = await _request(session, "GET", "Route/Maintainers")
-    return (data or {}).get("RouteNetworkMaintainers") or []
+    _machines = (time.monotonic(), (data or {}).get("RouteNetworkMaintainers") or [])
+    return _machines[1]

@@ -24,7 +24,7 @@ from .coordinator import SkitracksConfigEntry, SkitracksCoordinator
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
 CARD_URL = f"/{DOMAIN}_static/skitracks-card.js"
-CARD_VERSION = "0.2.1"
+CARD_VERSION = "0.3.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -51,15 +51,30 @@ def ws_entries(hass: HomeAssistant, connection, msg: dict) -> None:
 @websocket_api.websocket_command(
     {vol.Required("type"): "skitracks/data", vol.Optional("entry_id"): str}
 )
-@callback
-def ws_data(hass: HomeAssistant, connection, msg: dict) -> None:
+@websocket_api.async_response
+async def ws_data(hass: HomeAssistant, connection, msg: dict) -> None:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if wanted := msg.get("entry_id"):
         entries = [e for e in entries if e.entry_id == wanted]
     if not entries or not entries[0].runtime_data.data:
         connection.send_error(msg["id"], "not_found", "No Skitracks entry loaded")
         return
-    connection.send_result(msg["id"], {"title": entries[0].title, **entries[0].runtime_data.data})
+    data = entries[0].runtime_data.data
+    groomers = data["groomers"]
+    try:
+        machines = await api.maintainers(async_get_clientsession(hass))
+    except api.SkitracksError:
+        pass  # keep the positions from the last scheduled update
+    else:
+        now = datetime.now(timezone.utc)
+        lat, lon = data["center"]
+        groomers = tracks.active_groomers(machines, lat, lon, 1000, now)
+        ours = {n["customer"] for n in data["networks"]}
+        groomers = [g for g in groomers if g["customer"] in ours]
+    networks = await hass.async_add_executor_job(tracks.with_machines, data["networks"], groomers)
+    connection.send_result(
+        msg["id"], {**data, "title": entries[0].title, "networks": networks, "groomers": groomers}
+    )
 
 
 def _home(hass: HomeAssistant, entry_id: str | None) -> tuple[float, float]:
@@ -127,11 +142,9 @@ async def ws_area(hass: HomeAssistant, connection, msg: dict) -> None:
     networks.sort(key=lambda n: n["distance_km"])
     mid_lat, mid_lon = (box["MinLat"] + box["MaxLat"]) / 2, (box["MinLon"] + box["MaxLon"]) / 2
     radius = tracks.distance_km(mid_lat, mid_lon, box["MaxLat"], box["MaxLon"])
-    connection.send_result(msg["id"], {
-        "center": [lat, lon],
-        "networks": networks,
-        "groomers": tracks.active_groomers(machines, mid_lat, mid_lon, radius, now),
-    })
+    groomers = tracks.active_groomers(machines, mid_lat, mid_lon, radius, now)
+    networks = await hass.async_add_executor_job(tracks.with_machines, networks, groomers)
+    connection.send_result(msg["id"], {"center": [lat, lon], "networks": networks, "groomers": groomers})
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SkitracksConfigEntry) -> bool:
