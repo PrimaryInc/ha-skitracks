@@ -4,6 +4,7 @@ from datetime import timedelta
 
 DOMAIN = "skitracks"
 API_URL = "https://api.viatracks.com/api"
+PLACES_URL = "https://ws.geonorge.no/stedsnavn/v1/navn"  # Kartverket, open data
 
 CONF_MODE = "mode"
 MODE_NEARBY = "nearby"

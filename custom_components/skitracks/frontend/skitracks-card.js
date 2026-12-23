@@ -2,23 +2,47 @@
 (() => {
 const TAG = "skitracks-card";
 const TILES = "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png";
-// Same age scale as Skiappen: [max hours, colour, label]
+// Same age scale as Skiappen: [max hours, colour]
 const AGES = [
-  [3, "#45F010", "< 3 t"], [12, "#009F10", "< 12 t"], [24, "#FDD800", "< 24 t"],
-  [48, "#EDB000", "< 48 t"], [168, "#3AA0FF", "< 7 d"], [360, "#7570B3", "< 15 d"],
-  [Infinity, "#666666", "eldre / ukjent"],
+  [3, "#45F010"], [12, "#009F10"], [24, "#FDD800"], [48, "#EDB000"],
+  [168, "#3AA0FF"], [360, "#7570B3"], [Infinity, "#666666"],
 ];
+const TEXT = {
+  en: {
+    title: "Ski tracks", find: "Find a ski track, club or place…", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    showMine: "Show all my tracks", myPosition: "My position", searchArea: "Search this area",
+    loading: "Loading tracks…", retry: "Failed, try again", noHits: "No matches.", showArea: "show area",
+    searchFailed: "Search failed", loadFailed: "Could not load tracks", noneRadius: "No tracks within the radius.",
+    noneArea: "No tracks in this area.", inView: "Tracks in this map view", near: "Tracks near", away: "km away",
+    lastDay: "km last 24 h", credit: "tracks", legend: ["< 3 h", "< 12 h", "< 24 h", "< 48 h", "< 7 d", "< 15 d", "older / unknown"],
+    unknown: "unknown", min: "min ago", hours: "h ago", days: "d ago", language: "Norsk", kinds: {
+      By: "City", Tettsted: "Town", Bygd: "Village", Tettbebyggelse: "Built-up area", Skisenter: "Ski centre",
+      Alpinanlegg: "Alpine resort", Idrettsanlegg: "Sports ground", Utmarksnavn: "Outfield area",
+      "Fjellområde": "Mountain area", Fjell: "Mountain", "Ås": "Hill", "Heiområde": "Moorland", Kommune: "Municipality",
+    },
+  },
+  no: {
+    title: "Skiløyper", find: "Finn skiløype, klubb eller sted…", zoomIn: "Zoom inn", zoomOut: "Zoom ut",
+    showMine: "Vis alle mine løyper", myPosition: "Min posisjon", searchArea: "Søk i dette området",
+    loading: "Henter løyper…", retry: "Feilet, prøv igjen", noHits: "Ingen treff.", showArea: "vis området",
+    searchFailed: "Søket feilet", loadFailed: "Kunne ikke hente løyper", noneRadius: "Ingen løyper innenfor radiusen.",
+    noneArea: "Ingen løyper i dette området.", inView: "Løyper i kartutsnittet", near: "Løyper ved", away: "km unna",
+    lastDay: "km siste døgn", credit: "løyper", legend: ["< 3 t", "< 12 t", "< 24 t", "< 48 t", "< 7 d", "< 15 d", "eldre / ukjent"],
+    unknown: "ukjent", min: "min siden", hours: "t siden", days: "d siden", language: "English", kinds: {},
+  },
+};
+const LANG_KEY = "skitracks-card-language";
 const colour = (iso) => {
   if (!iso) return AGES[AGES.length - 1][1];
   const hours = (Date.now() - Date.parse(iso)) / 36e5;
   return AGES.find((a) => hours < a[0])[1];
 };
-const ago = (iso) => {
-  if (!iso) return "ukjent";
+const ago = (iso, t) => {
+  if (!iso) return t.unknown;
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 6e4));
-  if (min < 60) return `${min} min siden`;
-  if (min < 48 * 60) return `${Math.round(min / 60)} t siden`;
-  return `${Math.round(min / 1440)} d siden`;
+  if (min < 60) return `${min} ${t.min}`;
+  if (min < 48 * 60) return `${Math.round(min / 60)} ${t.hours}`;
+  return `${Math.round(min / 1440)} ${t.days}`;
 };
 // Web Mercator in 0..1 world units
 const project = (lat, lon) => {
@@ -53,13 +77,52 @@ const STYLE = `
   .sub{font-size:.8em;color:var(--secondary-text-color)}
   .right{text-align:right;white-space:nowrap}
   .msg{padding:16px}
+  .find{position:relative;padding:0 16px 10px}
+  .find input{box-sizing:border-box;width:100%;font:inherit;color:var(--primary-text-color);
+    background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px}
+  .hits{position:absolute;left:16px;right:16px;top:100%;z-index:2;max-height:300px;overflow:auto;
+    background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;box-shadow:0 4px 12px #0006}
+  .hits .row:first-child{border-top:0}
+  .here{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#13222a;color:#fff;border:0;white-space:nowrap}
+  [hidden]{display:none!important}
 `;
 
 class SkitracksCard extends HTMLElement {
   setConfig(config) {
     this._config = { height: 420, show_list: true, ...config };
     this._entry = config.entry_id;
-    if (this.shadowRoot) { this.shadowRoot.innerHTML = ""; this._built = false; this._data = null; this._fetched = 0; }
+    if (this.shadowRoot) {
+      this.shadowRoot.innerHTML = "";
+      this._built = false;
+      this._data = this._browse = this._hit = this._selected = this._view = null;
+      this._fetched = 0;
+    }
+  }
+
+  get _lang() {
+    let saved;
+    try { saved = localStorage.getItem(LANG_KEY); } catch { /* private mode */ }
+    const wanted = saved || this._config.language || (/^(nb|nn|no)/.test(this._hass?.language) ? "no" : "en");
+    return wanted === "no" ? "no" : "en";
+  }
+
+  get _t() { return TEXT[this._lang]; }
+
+  _toggleLanguage() {
+    try { localStorage.setItem(LANG_KEY, this._lang === "no" ? "en" : "no"); } catch { return; }
+    this._observer?.disconnect();
+    this.shadowRoot.innerHTML = "";
+    this._build();
+    this._setTitle();
+    this._renderList();
+    this._draw();
+  }
+
+  _setTitle() {
+    const hit = this._hit;
+    this._title.textContent = this._browse
+      ? (hit ? (hit.kind === "place" ? `${this._t.near} ${hit.name}` : hit.name) : this._t.inView)
+      : this._config.title || this._data?.title || this._t.title;
   }
 
   set hass(hass) {
@@ -88,25 +151,45 @@ class SkitracksCard extends HTMLElement {
     root.append(el("style", "", STYLE));
     const card = el("ha-card");
     const head = el("div", "head");
-    this._title = el("div", "title", this._config.title || "Skiløyper");
+    this._title = el("div", "title", this._config.title || this._t.title);
     this._picker = el("select");
     this._picker.hidden = true;
     this._picker.addEventListener("change", () => {
       this._entry = this._picker.value;
-      this._data = null;
+      this._data = this._browse = this._hit = this._selected = null;
+      this._here_btn.hidden = true;
       this._load();
     });
-    head.append(this._title, this._picker);
+    const language = el("button", "", this._t.language);
+    language.addEventListener("click", () => this._toggleLanguage());
+    head.append(this._title, this._picker, language);
+    if (this._entries) this._fillPicker();
+
+    const find = el("div", "find");
+    this._input = el("input");
+    this._input.type = "search";
+    this._input.placeholder = this._t.find;
+    this._hits = el("div", "hits");
+    this._hits.hidden = true;
+    this._input.addEventListener("input", () => {
+      clearTimeout(this._typing);
+      this._typing = setTimeout(() => this._search(), 400);
+    });
+    this._input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") this._hits.hidden = true;
+      if (e.key === "Enter") { clearTimeout(this._typing); this._search(); }
+    });
+    find.append(this._input, this._hits);
 
     this._map = el("div", "map");
     this._map.style.height = `${this._config.height}px`;
     this._canvas = el("canvas");
     const zoom = el("div", "zoom");
     for (const [text, label, action] of [
-      ["+", "Zoom inn", () => this._zoomBy(1)],
-      ["−", "Zoom ut", () => this._zoomBy(-1)],
-      ["⌂", "Vis alle løyper", () => { this._selected = null; this._fit(); this._renderList(); }],
-      ["◎", "Min posisjon", () => this._locate()],
+      ["+", this._t.zoomIn, () => this._zoomBy(1)],
+      ["−", this._t.zoomOut, () => this._zoomBy(-1)],
+      ["⌂", this._t.showMine, () => this._home()],
+      ["◎", this._t.myPosition, () => this._locate()],
     ]) {
       const button = el("button", "", text);
       button.title = label;
@@ -114,23 +197,27 @@ class SkitracksCard extends HTMLElement {
       button.addEventListener("click", action);
       zoom.append(button);
     }
-    this._map.append(this._canvas, zoom, el("div", "credit", "© Kartverket · løyper: ViaTracks"));
+    this._here_btn = el("button", "here", this._t.searchArea);
+    this._here_btn.hidden = true;
+    this._here_btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this._here_btn.addEventListener("click", () => this._searchHere());
+    this._map.append(this._canvas, zoom, this._here_btn, el("div", "credit", `© Kartverket · ${this._t.credit}: ViaTracks`));
 
     const legend = el("div", "legend");
-    for (const [, hex, text] of AGES) {
+    for (const [i, [, hex]] of AGES.entries()) {
       const item = el("span");
       const dot = el("i");
       dot.style.background = hex;
-      item.append(dot, text);
+      item.append(dot, this._t.legend[i]);
       legend.append(item);
     }
     this._list = el("div", "list");
     this._list.hidden = !this._config.show_list;
-    card.append(head, this._map, legend, this._list);
+    card.append(head, find, this._map, legend, this._list);
     root.append(card);
     this._drag();
     this._observer = new ResizeObserver(() => {
-      if (!this._view && this._data) this._fit();
+      if (!this._view && this._data) this._fit(this._nearest());
       else this._draw();
     });
     this._observer.observe(this._map);
@@ -141,34 +228,149 @@ class SkitracksCard extends HTMLElement {
     try {
       const entries = await this._hass.callWS({ type: "skitracks/entries" });
       if (!entries.some((e) => e.entry_id === this._entry)) this._entry = entries[0]?.entry_id;
-      if (entries.length > 1 && !this._config.entry_id) {
-        this._picker.hidden = false;
-        this._picker.replaceChildren(...entries.map((e) => new Option(e.title, e.entry_id)));
-        this._picker.value = this._entry;
-      }
+      this._entries = entries;
+      this._fillPicker();
       const first = !this._data;
       const data = await this._hass.callWS({ type: "skitracks/data", entry_id: this._entry });
       const moved = this._data && this._data.center.join() !== data.center.join();
       this._data = data;
-      this._title.textContent = this._config.title || data.title;
-      if (first || moved) this._fit(); else this._draw();
+      this._setTitle();
+      if (this._browse) return this._renderList();
+      if (first || moved) this._fit(this._nearest()); else this._draw();
       this._renderList();
     } catch (err) {
       this._list.hidden = false;
-      this._list.replaceChildren(el("div", "msg", `Kunne ikke hente løyper: ${err.message || err.code}`));
+      this._list.replaceChildren(el("div", "msg", `${this._t.loadFailed}: ${err.message || err.code}`));
+    }
+  }
+
+  _fillPicker() {
+    if (this._entries.length < 2 || this._config.entry_id) return;
+    this._picker.hidden = false;
+    this._picker.replaceChildren(...this._entries.map((e) => new Option(e.title, e.entry_id)));
+    this._picker.value = this._entry;
+  }
+
+  get _shown() { return this._browse || this._data; }
+
+  _home() {
+    this._browse = this._hit = this._selected = null;
+    this._here_btn.hidden = true;
+    this._hits.hidden = true;
+    this._input.value = "";
+    this._setTitle();
+    this._fit();
+    this._renderList();
+  }
+
+  async _search() {
+    const query = this._input.value.trim();
+    if (query.length < 2) { this._hits.hidden = true; return; }
+    const show = (nodes) => { this._hits.replaceChildren(...nodes); this._hits.hidden = false; };
+    try {
+      const hits = await this._hass.callWS({ type: "skitracks/search", query, entry_id: this._entry });
+      if (query !== this._input.value.trim()) return; // a newer search is on its way
+      if (!hits.length) return show([el("div", "msg", this._t.noHits)]);
+      show(hits.map((hit) => {
+        const row = el("div", "row");
+        const dot = el("div", "dot");
+        const isPlace = hit.kind === "place";
+        dot.style.background = isPlace ? "var(--primary-text-color)" : colour(hit.last_groomed);
+        if (isPlace) dot.style.borderRadius = "2px";
+        const name = el("div", "name");
+        name.append(el("div", "", hit.name), el("div", "sub", `${isPlace ? this._placeText(hit.place) : hit.place} · ${hit.distance_km} ${this._t.away}`));
+        row.append(dot, name, el("div", "right sub", isPlace ? this._t.showArea : ago(hit.last_groomed, this._t)));
+        row.addEventListener("click", () => this._open(hit));
+        return row;
+      }));
+    } catch (err) {
+      show([el("div", "msg", `${this._t.searchFailed}: ${err.message || err.code}`)]);
+    }
+  }
+
+  // "By, Lillehammer": translate the kind, keep the municipality.
+  _placeText(text) {
+    const [kind, ...rest] = text.split(", ");
+    return [this._t.kinds[kind] || kind, ...rest].join(", ");
+  }
+
+  async _open(hit) {
+    this._hits.hidden = true;
+    this._input.value = hit.name;
+    const [lat, lon] = [hit.lat, hit.lon];
+    await this._loadArea({ min_lat: lat - 0.05, max_lat: lat + 0.05, min_lon: lon - 0.1, max_lon: lon + 0.1 }, hit);
+  }
+
+  async _searchHere() {
+    const v = this._view;
+    const world = 256 * 2 ** v.z;
+    const dx = this._map.clientWidth / 2 / world, dy = this._map.clientHeight / 2 / world;
+    const lat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
+    const lon = (x) => x * 360 - 180;
+    await this._loadArea({ min_lat: lat(v.y + dy), max_lat: lat(v.y - dy), min_lon: lon(v.x - dx), max_lon: lon(v.x + dx) });
+  }
+
+  async _loadArea(box, hit) {
+    this._here_btn.hidden = false;
+    this._here_btn.textContent = this._t.loading;
+    this._here_btn.disabled = true;
+    try {
+      this._browse = await this._hass.callWS({ type: "skitracks/area", entry_id: this._entry, ...box });
+      this._selected = null;
+      const found = hit && (hit.kind === "place" ? null : this._browse.networks.find((n) => n.id === hit.id));
+      if (hit?.kind === "place") {
+        // Nearest to the place first, and open zoomed on the closest one.
+        const gap = (n) => Math.hypot(n.lat - hit.lat, (n.lon - hit.lon) * Math.cos((hit.lat * Math.PI) / 180));
+        this._browse.networks.sort((a, b) => gap(a) - gap(b));
+        const [x, y] = project(hit.lat, hit.lon);
+        this._view = { x, y, z: 11 };
+        this._draw();
+      } else if (found) {
+        this._selected = found.id;
+        // Put the chosen track first in the list.
+        this._browse.networks.sort((a, b) => (b === found) - (a === found));
+        this._fit(found);
+      } else if (hit) {
+        const [x, y] = project(hit.lat, hit.lon);
+        this._view = { x, y, z: 12 };
+        this._draw();
+      } else {
+        this._draw();
+      }
+      this._hit = hit;
+      this._setTitle();
+      this._here_btn.hidden = true;
+      this._renderList();
+    } catch (err) {
+      this._here_btn.textContent = this._t.retry;
+      return;
+    } finally {
+      this._here_btn.disabled = false;
+    }
+    this._here_btn.textContent = this._t.searchArea;
+  }
+
+  // Offer a new lookup once the user has moved the map themselves.
+  _moved() {
+    this._hits.hidden = true;
+    if (this._view && this._view.z >= 9) {
+      this._here_btn.textContent = this._t.searchArea;
+      this._here_btn.hidden = false;
+    } else {
+      this._here_btn.hidden = true;
     }
   }
 
   _renderList() {
-    if (!this._config.show_list || !this._data) return;
-    const rows = this._data.networks.map((n) => {
+    if (!this._config.show_list || !this._shown) return;
+    const rows = this._shown.networks.map((n) => {
       const row = el("div", `row${n.id === this._selected ? " sel" : ""}`);
       const dot = el("div", "dot");
       dot.style.background = colour(n.last_groomed);
       const name = el("div", "name");
-      name.append(el("div", "", n.name), el("div", "sub", [n.club, `${n.distance_km} km unna`].filter(Boolean).join(" · ")));
+      name.append(el("div", "", n.name), el("div", "sub", [n.club, `${n.distance_km} ${this._t.away}`].filter(Boolean).join(" · ")));
       const right = el("div", "right");
-      right.append(el("div", "", ago(n.last_groomed)), el("div", "sub", `${n.groomed_24h_km} / ${n.total_km} km siste døgn`));
+      right.append(el("div", "", ago(n.last_groomed, this._t)), el("div", "sub", `${n.groomed_24h_km} / ${n.total_km} ${this._t.lastDay}`));
       row.append(dot, name, right);
       row.addEventListener("click", () => {
         this._selected = n.id;
@@ -177,15 +379,19 @@ class SkitracksCard extends HTMLElement {
       });
       return row;
     });
-    this._list.replaceChildren(...(rows.length ? rows : [el("div", "msg", "Ingen løyper innenfor radiusen.")]));
+    this._list.replaceChildren(...(rows.length ? rows : [el("div", "msg", this._browse ? this._t.noneArea : this._t.noneRadius)]));
+  }
+
+  _nearest() {
+    return this._data.networks.find((n) => n.runs.length);
   }
 
   _fit(network) {
     const width = this._map.clientWidth, height = this._map.clientHeight;
-    if (!width || !this._data) return;
-    const list = network ? [network] : this._data.networks;
+    if (!width || !this._shown) return;
+    const list = network ? [network] : this._shown.networks;
     let points = list.flatMap((n) => n.runs.flatMap((r) => r.p));
-    if (!points.length) points = [this._data.center];
+    if (!points.length) points = [this._shown.center];
     let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
     for (const [lat, lon] of points) {
       const [x, y] = project(lat, lon);
@@ -206,6 +412,7 @@ class SkitracksCard extends HTMLElement {
     v.x += dx / before - dx / after;
     v.y += dy / before - dy / after;
     v.z = z;
+    this._moved();
     this._draw();
   }
 
@@ -214,6 +421,7 @@ class SkitracksCard extends HTMLElement {
       this._here = [coords.latitude, coords.longitude];
       const [x, y] = project(...this._here);
       this._view = { x, y, z: 13 };
+      this._moved();
       this._draw();
     });
   }
@@ -235,6 +443,7 @@ class SkitracksCard extends HTMLElement {
         const world = 256 * 2 ** this._view.z;
         this._view.x -= (e.clientX - last[0]) / world;
         this._view.y -= (e.clientY - last[1]) / world;
+        if (e.clientX !== last[0] || e.clientY !== last[1]) this._moved();
         this._draw();
       } else {
         const [a, b] = [...pointers.values()];
@@ -284,7 +493,7 @@ class SkitracksCard extends HTMLElement {
   _paint() {
     const v = this._view;
     const width = this._map.clientWidth, height = this._map.clientHeight;
-    if (!v || !width || !this._data) return;
+    if (!v || !width || !this._shown) return;
     const ratio = window.devicePixelRatio || 1;
     this._canvas.width = width * ratio;
     this._canvas.height = height * ratio;
@@ -315,10 +524,10 @@ class SkitracksCard extends HTMLElement {
       g.stroke();
     };
     // Oldest first, so freshly groomed tracks end up on top.
-    const runs = this._data.networks
+    const runs = this._shown.networks
       .flatMap((net) => net.runs.map((r) => ({ ...r, sel: net.id === this._selected })))
       .sort((a, b) => (Date.parse(a.t) || 0) - (Date.parse(b.t) || 0));
-    const thick = Math.max(2, Math.min(5, v.z - 9));
+    const thick = Math.max(3.5, Math.min(6, v.z - 8));
     for (const run of runs) stroke(run, run.sel ? "#13222a" : "#fff", thick + (run.sel ? 3 : 2));
     for (const run of runs) stroke(run, colour(run.t), thick);
 
@@ -333,7 +542,7 @@ class SkitracksCard extends HTMLElement {
       g.stroke();
       return [x, y];
     };
-    for (const machine of this._data.groomers) {
+    for (const machine of this._shown.groomers) {
       const [x, y] = dot(machine.lat, machine.lon, "#13222a", 8);
       g.fillStyle = "#fff";
       g.font = "bold 10px sans-serif";
@@ -341,7 +550,7 @@ class SkitracksCard extends HTMLElement {
       g.textBaseline = "middle";
       g.fillText("P", x, y);
     }
-    dot(...this._data.center, "#e53935", 6);
+    dot(...this._shown.center, "#e53935", 6);
     if (this._here) dot(...this._here, "#1e88e5", 6);
   }
 }
@@ -349,6 +558,6 @@ class SkitracksCard extends HTMLElement {
 if (!customElements.get(TAG)) {
   customElements.define(TAG, SkitracksCard);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: TAG, name: "Skitracks", description: "Preparerte skiløyper på kart" });
+  window.customCards.push({ type: TAG, name: "Skitracks", description: "Groomed ski tracks on a map" });
 }
 })();

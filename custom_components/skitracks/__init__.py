@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from datetime import datetime, timezone
 from pathlib import Path
 
 from homeassistant.components import websocket_api
@@ -9,19 +11,20 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 
-from . import tracks
+from . import api, tracks
 from .const import DOMAIN, MODE_NEARBY, MOVE_THRESHOLD_KM
 from .coordinator import SkitracksConfigEntry, SkitracksCoordinator
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
 CARD_URL = f"/{DOMAIN}_static/skitracks-card.js"
-CARD_VERSION = "0.1.0"
+CARD_VERSION = "0.2.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -31,6 +34,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
     websocket_api.async_register_command(hass, ws_entries)
     websocket_api.async_register_command(hass, ws_data)
+    websocket_api.async_register_command(hass, ws_search)
+    websocket_api.async_register_command(hass, ws_area)
     return True
 
 
@@ -55,6 +60,78 @@ def ws_data(hass: HomeAssistant, connection, msg: dict) -> None:
         connection.send_error(msg["id"], "not_found", "No Skitracks entry loaded")
         return
     connection.send_result(msg["id"], {"title": entries[0].title, **entries[0].runtime_data.data})
+
+
+def _home(hass: HomeAssistant, entry_id: str | None) -> tuple[float, float]:
+    """Where distances are measured from: the chosen entry's location, else home."""
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        if entry_id in (None, entry.entry_id):
+            return entry.runtime_data.center()
+    return hass.config.latitude, hass.config.longitude
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "skitracks/search",
+    vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=2, max=60)),
+    vol.Optional("entry_id"): str,
+})
+@websocket_api.async_response
+async def ws_search(hass: HomeAssistant, connection, msg: dict) -> None:
+    session = async_get_clientsession(hass)
+    found, places = await asyncio.gather(
+        api.search_networks(session, msg["query"]),
+        api.search_places(session, msg["query"]),
+        return_exceptions=True,
+    )
+    if isinstance(found, BaseException):
+        connection.send_error(msg["id"], "cannot_connect", str(found))
+        return
+    if isinstance(places, BaseException):
+        places = []  # track names still work without the place register
+    lat, lon = _home(hass, msg.get("entry_id"))
+    connection.send_result(
+        msg["id"],
+        [tracks.search_hit(n, lat, lon) for n in found[:20]] + tracks.place_hits(places, lat, lon),
+    )
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "skitracks/area",
+    vol.Required("min_lat"): vol.All(vol.Coerce(float), vol.Range(-90, 90)),
+    vol.Required("max_lat"): vol.All(vol.Coerce(float), vol.Range(-90, 90)),
+    vol.Required("min_lon"): vol.All(vol.Coerce(float), vol.Range(-180, 180)),
+    vol.Required("max_lon"): vol.All(vol.Coerce(float), vol.Range(-180, 180)),
+    vol.Optional("entry_id"): str,
+})
+@websocket_api.async_response
+async def ws_area(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Tracks in any part of the map, fetched on demand and not stored."""
+    session = async_get_clientsession(hass)
+    box = tracks.clamp_box(
+        {"MinLat": msg["min_lat"], "MaxLat": msg["max_lat"], "MinLon": msg["min_lon"], "MaxLon": msg["max_lon"]}
+    )
+    try:
+        raw = await api.networks_in_area(session, box, True)
+    except api.SkitracksError as err:
+        connection.send_error(msg["id"], "cannot_connect", str(err))
+        return
+    try:
+        machines = await api.maintainers(session)
+    except api.SkitracksError:
+        machines = []
+    lat, lon = _home(hass, msg.get("entry_id"))
+    now = datetime.now(timezone.utc)
+    networks = await hass.async_add_executor_job(
+        lambda: [tracks.build_network(n, lat, lon, now) for n in raw]
+    )
+    networks.sort(key=lambda n: n["distance_km"])
+    mid_lat, mid_lon = (box["MinLat"] + box["MaxLat"]) / 2, (box["MinLon"] + box["MaxLon"]) / 2
+    radius = tracks.distance_km(mid_lat, mid_lon, box["MaxLat"], box["MaxLon"])
+    connection.send_result(msg["id"], {
+        "center": [lat, lon],
+        "networks": networks,
+        "groomers": tracks.active_groomers(machines, mid_lat, mid_lon, radius, now),
+    })
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SkitracksConfigEntry) -> bool:

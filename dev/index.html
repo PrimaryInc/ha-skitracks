@@ -7,6 +7,5 @@ ha-card{display:block;border:1px solid #ddd;border-radius:12px;max-width:720px}<
 <script>
 const card = document.querySelector("skitracks-card");
 card.setConfig({});
-card.hass = { callWS: async (m) => m.type === "skitracks/entries"
-  ? [{ entry_id: "dev", title: "dev" }] : (await fetch("data.json")).json() };
+card.hass = { callWS: async (m) => (await fetch("ws", { method: "POST", body: JSON.stringify(m) })).json() };
 </script>

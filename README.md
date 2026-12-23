@@ -12,14 +12,16 @@ under Settings → Devices & services. Choose one of:
 - **Tracks near a location**: your home zone, or a person or device tracker to follow.
 - **Specific tracks**: search around a place and tick the networks. Each gets its own sensor.
 
-Card:
-
+The card has a search field (track, club or place name; places come from Kartverket) and a **Søk i dette området** button that\nappears when you move the map. Looking around does not change the entry or its sensors.\n\nCard:\n
 ```yaml
 type: custom:skitracks-card
 # entry_id: ...   optional, otherwise a picker appears when there are several
 # height: 420
 # show_list: true
+# language: en   # or no; default follows your Home Assistant profile
 ```
+
+The button in the card header switches between English and Norwegian; the choice is kept per browser.
 
 Map tiles © Kartverket.
 
@@ -27,5 +29,5 @@ Map tiles © Kartverket.
 
 ```bash
 python -m pytest tests
-python dev/harness.py 63.43 10.39 15   # live data, then serve the repo and open dev/index.html
+python dev/server.py   # live data, open http://localhost:8765/dev/index.html
 ```

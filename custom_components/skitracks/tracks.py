@@ -109,6 +109,58 @@ def build_network(raw: dict[str, Any], lat: float, lon: float, now: datetime) ->
     }
 
 
+def search_hit(raw: dict[str, Any], lat: float, lon: float) -> dict[str, Any]:
+    """One line in the search results."""
+    groomed = parse_time(raw.get("LastMaintainedTimeUTC"))
+    return {
+        "id": raw["RouteNetworkID"],
+        "name": (raw.get("Name") or "").strip(),
+        "place": ", ".join(x for x in (raw.get("Association"), raw.get("CountyName")) if x),
+        "lat": raw["Latitude"],
+        "lon": raw["Longitude"],
+        "distance_km": round(distance_km(lat, lon, raw["Latitude"], raw["Longitude"])),
+        "last_groomed": groomed.isoformat() if groomed else None,
+    }
+
+
+# Kinds of place worth jumping to, most likely first.
+PLACE_TYPES = (
+    "By", "Tettsted", "Bygd", "Tettbebyggelse", "Skisenter", "Alpinanlegg", "Idrettsanlegg",
+    "Utmarksnavn", "Fjellområde", "Fjell", "Ås", "Heiområde", "Kommune",
+)
+
+
+def place_hits(raw: list[dict[str, Any]], lat: float, lon: float, limit: int = 5) -> list[dict[str, Any]]:
+    """The most useful place matches: towns first, road objects and the like left out."""
+    wanted = [p for p in raw if p.get("navneobjekttype") in PLACE_TYPES]
+    wanted.sort(key=lambda p: PLACE_TYPES.index(p["navneobjekttype"]))
+    out, seen = [], set()
+    for p in wanted:
+        point = p.get("representasjonspunkt") or {}
+        y, x = point.get("nord"), point.get("øst")
+        municipality = ", ".join(k["kommunenavn"] for k in p.get("kommuner") or [])
+        key = (p.get("skrivemåte"), municipality)
+        if y is None or x is None or key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "kind": "place", "name": p.get("skrivemåte") or "",
+            "place": ", ".join(v for v in (p["navneobjekttype"], municipality) if v),
+            "lat": y, "lon": x, "distance_km": round(distance_km(lat, lon, y, x)),
+        })
+    return out[:limit]
+
+
+def clamp_box(box: dict[str, float], max_lat: float = 0.6, max_lon: float = 1.2) -> dict[str, float]:
+    """Keep a browsed area small enough that the answer stays manageable."""
+    out = {}
+    for axis, limit in (("Lat", max_lat), ("Lon", max_lon)):
+        low, high = sorted((box[f"Min{axis}"], box[f"Max{axis}"]))
+        mid, half = (low + high) / 2, min(high - low, limit) / 2
+        out[f"Min{axis}"], out[f"Max{axis}"] = mid - half, mid + half
+    return out
+
+
 def active_groomers(
     raw: list[dict[str, Any]], lat: float, lon: float, radius_km: float, now: datetime
 ) -> list[dict[str, Any]]:

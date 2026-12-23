@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Skitracks",
+        "menu_options": {
+          "nearby": "Vis løyper nær et sted",
+          "selected": "Velg bestemte løyper"
+        }
+      },
+      "nearby": {
+        "title": "Løyper nær et sted",
+        "description": "Velg hjemmesonen, eller en person eller telefon som skal følges.",
+        "data": {
+          "location_entity": "Sted det søkes rundt",
+          "radius_km": "Radius"
+        }
+      },
+      "selected": {
+        "title": "Hvor vil du søke",
+        "description": "Velg sted og radius, og kryss så av løypene du vil ha.",
+        "data": {
+          "location_entity": "Sted det søkes rundt",
+          "radius_km": "Radius"
+        }
+      },
+      "pick": {
+        "title": "Velg løyper",
+        "data": {
+          "networks": "Løypenett"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Fikk ikke kontakt med ViaTracks.",
+      "no_tracks": "Fant ingen løyper der. Prøv større radius.",
+      "choose_one": "Velg minst én løype."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Skitracks",
+        "menu_options": {
+          "nearby": "Vis løyper nær et sted",
+          "selected": "Velg bestemte løyper"
+        }
+      },
+      "nearby": {
+        "title": "Løyper nær et sted",
+        "description": "Velg hjemmesonen, eller en person eller telefon som skal følges.",
+        "data": {
+          "location_entity": "Sted det søkes rundt",
+          "radius_km": "Radius"
+        }
+      },
+      "selected": {
+        "title": "Hvor vil du søke",
+        "description": "Velg sted og radius, og kryss så av løypene du vil ha.",
+        "data": {
+          "location_entity": "Sted det søkes rundt",
+          "radius_km": "Radius"
+        }
+      },
+      "pick": {
+        "title": "Velg løyper",
+        "data": {
+          "networks": "Løypenett"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Fikk ikke kontakt med ViaTracks.",
+      "no_tracks": "Fant ingen løyper der. Prøv større radius.",
+      "choose_one": "Velg minst én løype."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "last_groomed": {
+        "name": "Sist preparert"
+      },
+      "groomed_24h": {
+        "name": "Preparert siste døgn"
+      }
+    }
+  }
+}

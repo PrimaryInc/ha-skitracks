@@ -53,3 +53,24 @@ def test_active_groomers_filters_old_and_far():
         return {"LastGPSLat": lat, "LastGPSLon": 10.0, "LastPositionTimeUTC": when}
     raw = [machine(63.0, "2026-12-23T11:30:00"), machine(63.0, "2026-12-23T09:00:00"), machine(65.0, "2026-12-23T11:30:00")]
     assert len(tracks.active_groomers(raw, 63.0, 10.0, 10, NOW)) == 1
+
+
+def test_search_hit():
+    hit = tracks.search_hit(
+        {"RouteNetworkID": 2, "Name": "X ", "Latitude": 63.0, "Longitude": 10.0, "CountyName": "T",
+         "LastMaintainedTimeUTC": None}, 63.0, 10.0)
+    assert hit["name"] == "X" and hit["place"] == "T" and hit["distance_km"] == 0 and hit["last_groomed"] is None
+
+
+def test_clamp_box_limits_size_around_the_middle():
+    box = tracks.clamp_box({"MinLat": 58.0, "MaxLat": 62.0, "MinLon": 10.0, "MaxLon": 10.5})
+    assert (round(box["MinLat"], 2), round(box["MaxLat"], 2)) == (59.7, 60.3)
+    assert (box["MinLon"], box["MaxLon"]) == (10.0, 10.5)
+
+
+def test_place_hits_prefers_towns_and_skips_road_objects():
+    def place(name, kind):
+        return {"skrivemåte": name, "navneobjekttype": kind, "kommuner": [{"kommunenavn": "K"}],
+                "representasjonspunkt": {"nord": 63.0, "øst": 10.0}}
+    hits = tracks.place_hits([place("A kommune", "Kommune"), place("Akrysset", "Vegkryss"), place("A", "By")], 63.0, 10.0)
+    assert [h["name"] for h in hits] == ["A", "A kommune"]
