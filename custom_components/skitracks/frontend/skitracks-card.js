@@ -639,8 +639,11 @@ class SkitracksCard extends HTMLElement {
       const active = machine.state === "active";
       const [x, y] = screen(machine.lat, machine.lon);
       const icon = this._icon(machine.type);
+      // Grows with the zoom so it stays in proportion to the tracks.
+      const size = Math.max(24, Math.min(46, 24 + (v.z - 12) * 5));
       g.save();
       g.translate(x, y);
+      g.scale(size / 66, size / 66);
       g.rotate(((machine.course || 0) * Math.PI) / 180);
       if (active) { // work lights in front of a machine that is out now
         const beam = g.createRadialGradient(0, -26, 2, 0, -26, 46);
@@ -653,7 +656,7 @@ class SkitracksCard extends HTMLElement {
         g.closePath();
         g.fill();
       }
-      g.globalAlpha = active ? 1 : 0.65; // faded once it has stopped reporting
+      g.globalAlpha = active ? 1 : 0.9; // slightly faded once it has stopped reporting
       g.shadowColor = "rgba(0,0,0,0.45)";
       g.shadowBlur = 5;
       if (icon.complete && icon.naturalWidth) g.drawImage(icon, -33, -33, 66, 66);
@@ -662,11 +665,11 @@ class SkitracksCard extends HTMLElement {
       g.font = "11px sans-serif";
       const half = g.measureText(label).width / 2 + 4;
       g.fillStyle = "#13222a";
-      g.fillRect(x - half, y + 37, half * 2, 16);
+      g.fillRect(x - half, y + size / 2 + 4, half * 2, 16);
       g.fillStyle = "#fff";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(label, x, y + 45);
+      g.fillText(label, x, y + size / 2 + 12);
     }
     dot(...this._shown.center, "#e53935", 6);
     if (this._here) dot(...this._here, "#1e88e5", 6);
