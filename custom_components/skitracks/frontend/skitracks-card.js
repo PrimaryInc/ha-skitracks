@@ -15,7 +15,7 @@ const TEXT = {
     searchFailed: "Search failed", loadFailed: "Could not load tracks", noneRadius: "No tracks within the radius.",
     noneArea: "No tracks in this area.", inView: "Tracks in this map view", near: "Tracks near", away: "km away",
     lastDay: "km last 24 h", credit: "tracks", legend: ["< 3 h", "< 12 h", "< 24 h", "< 48 h", "< 7 d", "< 15 d", "older / unknown"],
-    unknown: "unknown", min: "min ago", hours: "h ago", days: "d ago", language: "Norsk", kinds: {
+    unknown: "unknown", min: "min ago", hours: "h ago", days: "d ago", kinds: {
       By: "City", Tettsted: "Town", Bygd: "Village", Tettbebyggelse: "Built-up area", Skisenter: "Ski centre",
       Alpinanlegg: "Alpine resort", Idrettsanlegg: "Sports ground", Utmarksnavn: "Outfield area",
       "Fjellområde": "Mountain area", Fjell: "Mountain", "Ås": "Hill", "Heiområde": "Moorland", Kommune: "Municipality",
@@ -28,7 +28,7 @@ const TEXT = {
     searchFailed: "Søket feilet", loadFailed: "Kunne ikke hente løyper", noneRadius: "Ingen løyper innenfor radiusen.",
     noneArea: "Ingen løyper i dette området.", inView: "Løyper i kartutsnittet", near: "Løyper ved", away: "km unna",
     lastDay: "km siste døgn", credit: "løyper", legend: ["< 3 t", "< 12 t", "< 24 t", "< 48 t", "< 7 d", "< 15 d", "eldre / ukjent"],
-    unknown: "ukjent", min: "min siden", hours: "t siden", days: "d siden", language: "English", kinds: {},
+    unknown: "ukjent", min: "min siden", hours: "t siden", days: "d siden", kinds: {},
   },
 };
 const LANG_KEY = "skitracks-card-language";
@@ -84,6 +84,9 @@ const STYLE = `
     background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;box-shadow:0 4px 12px #0006}
   .hits .row:first-child{border-top:0}
   .here{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#13222a;color:#fff;border:0;white-space:nowrap}
+  .lang{display:flex;gap:2px;padding:2px;border:1px solid var(--divider-color);border-radius:999px;flex:none}
+  .lang button{border:0;border-radius:999px;background:transparent;padding:3px 12px;font-size:.85em;font-weight:600}
+  .lang button[aria-pressed="true"]{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);cursor:default}
   [hidden]{display:none!important}
 `;
 
@@ -108,8 +111,9 @@ class SkitracksCard extends HTMLElement {
 
   get _t() { return TEXT[this._lang]; }
 
-  _toggleLanguage() {
-    try { localStorage.setItem(LANG_KEY, this._lang === "no" ? "en" : "no"); } catch { return; }
+  _setLanguage(code) {
+    if (code === this._lang) return;
+    try { localStorage.setItem(LANG_KEY, code); } catch { return; }
     this._observer?.disconnect();
     this.shadowRoot.innerHTML = "";
     this._build();
@@ -160,8 +164,16 @@ class SkitracksCard extends HTMLElement {
       this._here_btn.hidden = true;
       this._load();
     });
-    const language = el("button", "", this._t.language);
-    language.addEventListener("click", () => this._toggleLanguage());
+    const language = el("div", "lang");
+    language.setAttribute("role", "group");
+    language.setAttribute("aria-label", "Language / Språk");
+    for (const [code, label, name] of [["en", "EN", "English"], ["no", "NO", "Norsk"]]) {
+      const pill = el("button", "", label);
+      pill.title = name;
+      pill.setAttribute("aria-pressed", String(this._lang === code));
+      pill.addEventListener("click", () => this._setLanguage(code));
+      language.append(pill);
+    }
     head.append(this._title, this._picker, language);
     if (this._entries) this._fillPicker();
 

@@ -24,7 +24,7 @@ from .coordinator import SkitracksConfigEntry, SkitracksCoordinator
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
 CARD_URL = f"/{DOMAIN}_static/skitracks-card.js"
-CARD_VERSION = "0.2.0"
+CARD_VERSION = "0.2.1"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

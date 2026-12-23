@@ -21,7 +21,7 @@ type: custom:skitracks-card
 # language: en   # or no; default follows your Home Assistant profile
 ```
 
-The button in the card header switches between English and Norwegian; the choice is kept per browser.
+The EN / NO pill in the card header switches between English and Norwegian; the choice is kept per browser.
 
 Map tiles © Kartverket.
 
