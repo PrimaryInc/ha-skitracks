@@ -21,7 +21,8 @@
 2. Pick one:
    - **Show tracks near a location.** Choose your home zone, or a person or phone to follow, and a
      radius from 2 to 50 km.
-   - **Pick specific tracks.** Choose where to search and a radius, then tick the tracks you want.
+   - **Pick specific tracks.** Choose where to search and a radius, then tick the tracks you want. If you tick more than one, each also gets its own
+     "Last groomed" sensor.
 
 To change this later, open the integration and choose **Configure**.
 

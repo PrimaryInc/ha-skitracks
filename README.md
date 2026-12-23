@@ -31,7 +31,7 @@ i en favorittløype.*
 When adding the integration, choose one of:
 
 - **Tracks near a location**: your home zone, or a person or device tracker to follow.
-- **Specific tracks**: search around a place and tick the networks. Each gets its own sensor.
+- **Specific tracks**: search around a place and tick the networks. If you tick more than one, each gets its own sensor.
 
 Then add the card to a dashboard. It is registered by the integration, so no dashboard resource is needed.
 

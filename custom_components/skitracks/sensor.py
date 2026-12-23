@@ -21,7 +21,8 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [LastGroomed(coordinator), Groomed24h(coordinator)]
-    if coordinator.mode == MODE_SELECTED:
+    # With a single chosen track the two summary sensors already describe it.
+    if coordinator.mode == MODE_SELECTED and len(coordinator.selected) > 1:
         entities += [NetworkGroomed(coordinator, n) for n in coordinator.selected]
     async_add_entities(entities)
 
@@ -89,14 +90,19 @@ class Groomed24h(_Base):
 
 
 class NetworkGroomed(_Base):
-    """Last grooming of one hand-picked network."""
+    """Last grooming of one hand-picked network, on a device named after the track."""
 
+    _attr_translation_key = "last_groomed"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(self, coordinator: SkitracksCoordinator, chosen: dict) -> None:
         super().__init__(coordinator, f"network_{chosen['id']}")
         self._id = chosen["id"]
-        self._attr_name = chosen["name"]
+        entry_id = coordinator.config_entry.entry_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{entry_id}_{chosen['id']}")}, name=chosen["name"],
+            entry_type=DeviceEntryType.SERVICE, manufacturer="ViaTracks",
+        )
 
     def _network(self) -> dict | None:
         return next((n for n in self.coordinator.data["networks"] if n["id"] == self._id), None)
