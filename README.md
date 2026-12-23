@@ -23,6 +23,26 @@ type: custom:skitracks-card
 
 The EN / NO pill in the card header switches between English and Norwegian; the choice is kept per browser.
 
+## Favourites and alerts
+
+Tap ☆ on a track to make it a favourite. Favourites show as chips under the search field (★ hides or
+shows them) and are shared by everyone using this Home Assistant, at most 12.
+
+Each favourite gets a `binary_sensor` that is on while a machine works on it, checked every 5 minutes.
+When one starts, the event `skitracks_preparing` is fired with `name`, `club`, `machine` and
+`network_id`. It is not fired for a track that is already being prepared when you add it or restart.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: skitracks_preparing
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Ski track being prepared
+      message: "{{ trigger.event.data.name }}"
+```
+
 Map tiles © Kartverket.
 
 ## Development

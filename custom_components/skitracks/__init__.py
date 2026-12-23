@@ -20,15 +20,20 @@ import voluptuous as vol
 from . import api, tracks
 from .const import DOMAIN, MODE_NEARBY, MOVE_THRESHOLD_KM
 from .coordinator import SkitracksConfigEntry, SkitracksCoordinator
+from .favorites import Favorites
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 CARD_URL = f"/{DOMAIN}_static/skitracks-card.js"
-CARD_VERSION = "0.4.0"
+CARD_VERSION = "0.5.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Serve the dashboard card and register its data commands."""
+    favorites = hass.data[DOMAIN] = Favorites(hass)
+    await favorites.async_load()
+    websocket_api.async_register_command(hass, ws_favorites)
+    websocket_api.async_register_command(hass, ws_set_favorite)
     card = Path(__file__).parent / "frontend" / "skitracks-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), False)])
     add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
@@ -75,6 +80,41 @@ async def ws_data(hass: HomeAssistant, connection, msg: dict) -> None:
     connection.send_result(
         msg["id"], {**data, "title": entries[0].title, "networks": networks, "groomers": groomers}
     )
+
+
+def _favorites(hass: HomeAssistant, machines: list[dict] | None = None) -> list[dict]:
+    now = datetime.now(timezone.utc)
+    recent = None if machines is None else tracks.active_groomers(machines, 0, 0, 40000, now)
+    return hass.data[DOMAIN].listing(recent)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "skitracks/favorites"})
+@websocket_api.async_response
+async def ws_favorites(hass: HomeAssistant, connection, msg: dict) -> None:
+    try:
+        machines = await api.maintainers(async_get_clientsession(hass))
+    except api.SkitracksError:
+        machines = None
+    connection.send_result(msg["id"], _favorites(hass, machines))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "skitracks/favorites/set",
+    vol.Required("favorite"): bool,
+    vol.Required("network_id"): int,
+    vol.Required("name"): vol.All(str, vol.Length(max=100)),
+    vol.Required("lat"): vol.All(vol.Coerce(float), vol.Range(-90, 90)),
+    vol.Required("lon"): vol.All(vol.Coerce(float), vol.Range(-180, 180)),
+})
+@websocket_api.async_response
+async def ws_set_favorite(hass: HomeAssistant, connection, msg: dict) -> None:
+    item = {"id": msg["network_id"], "name": msg["name"], "lat": msg["lat"], "lon": msg["lon"]}
+    try:
+        await hass.data[DOMAIN].async_set(item, msg["favorite"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "too_many", str(err))
+        return
+    connection.send_result(msg["id"], _favorites(hass))
 
 
 def _home(hass: HomeAssistant, entry_id: str | None) -> tuple[float, float]:
@@ -151,6 +191,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SkitracksConfigEntry) ->
     coordinator = SkitracksCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    await hass.data[DOMAIN].async_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload))
 

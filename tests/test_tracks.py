@@ -85,3 +85,19 @@ def test_machine_is_matched_by_club_and_distance():
     assert machines[0]["state"] == "active"
     near, other = tracks.with_machines([net(1), net(2)], machines)
     assert near["machine"]["state"] == "active" and other["machine"] is None
+
+
+def test_newly_active():
+    def net(state):
+        return {"id": 1, "machine": {"state": state} if state else None}
+
+    seen: dict = {}
+    later = lambda minutes: NOW + datetime.timedelta(minutes=minutes)
+    assert tracks.newly_active(seen, [net("active")], NOW) == []  # already working when added
+    assert tracks.newly_active(seen, [net(None)], later(30)) == []
+    assert tracks.newly_active(seen, [net("active")], later(45)) == []  # short break
+    assert tracks.newly_active(seen, [net(None)], later(150)) == []
+    assert len(tracks.newly_active(seen, [net("active")], later(160))) == 1
+    assert tracks.newly_active(seen, [net("active")], later(165)) == []
+    tracks.newly_active(seen, [], later(170))
+    assert seen == {}

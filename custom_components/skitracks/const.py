@@ -17,4 +17,7 @@ DEFAULT_RADIUS = 15
 MAX_RADIUS = 50
 DEFAULT_LOCATION = "zone.home"
 SCAN_INTERVAL = timedelta(minutes=10)
+FAVORITES_INTERVAL = timedelta(minutes=5)
+MAX_FAVORITES = 12
+EVENT_PREPARING = "skitracks_preparing"  # a machine started on a favourite
 MOVE_THRESHOLD_KM = 1.0  # refetch when the followed entity has moved this far

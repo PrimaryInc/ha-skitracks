@@ -83,6 +83,11 @@
       "groomed_24h": {
         "name": "Preparert siste døgn"
       }
+    },
+    "binary_sensor": {
+      "preparing": {
+        "name": "{track} prepareres"
+      }
     }
   }
 }

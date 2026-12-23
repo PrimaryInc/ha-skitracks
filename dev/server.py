@@ -9,6 +9,7 @@ spec = importlib.util.spec_from_file_location("tracks", ROOT / "custom_component
 tracks = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tracks)
 HOME, RADIUS = (63.43, 10.39), 15
+FAVORITES = {}
 
 
 def call(path, body=None):
@@ -33,6 +34,19 @@ def answer(msg):
     kind = msg["type"].split("/")[1]
     if kind == "entries":
         return [{"entry_id": "dev", "title": "dev"}]
+    if kind == "favorites":
+        if msg["type"].endswith("/set"):
+            if msg["favorite"]:
+                FAVORITES[msg["network_id"]] = {
+                    "id": msg["network_id"], "name": msg["name"], "lat": msg["lat"], "lon": msg["lon"]}
+            else:
+                FAVORITES.pop(msg["network_id"], None)
+        out = []
+        for item in FAVORITES.values():
+            nets = area(tracks.bounding_box(item["lat"], item["lon"], 5))["networks"]
+            net = next((n for n in nets if n["id"] == item["id"]), {})
+            out.append({**item, "last_groomed": net.get("last_groomed"), "machine": net.get("machine")})
+        return out
     if kind == "data":
         return area(tracks.bounding_box(*HOME, RADIUS))
     if kind == "search":

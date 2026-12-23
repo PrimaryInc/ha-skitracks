@@ -7,8 +7,11 @@ const AGES = [
   [3, "#45F010"], [12, "#009F10"], [24, "#FDD800"], [48, "#EDB000"],
   [168, "#3AA0FF"], [360, "#7570B3"], [Infinity, "#666666"],
 ];
+const FAV_KEY = "skitracks-card-favorites-shown";
 const TEXT = {
   en: {
+    favorites: "Show or hide favourites", addFav: "Add to favourites", removeFav: "Remove from favourites",
+    noFav: "Tap ☆ on a track to add it here.", favFailed: "Could not save favourite",
     title: "Ski tracks", find: "Find a ski track, club or place…", zoomIn: "Zoom in", zoomOut: "Zoom out",
     showMine: "Show all my tracks", myPosition: "My position", searchArea: "Search this area",
     loading: "Loading tracks…", retry: "Failed, try again", noHits: "No matches.", showArea: "show area",
@@ -22,6 +25,8 @@ const TEXT = {
     },
   },
   no: {
+    favorites: "Vis eller skjul favoritter", addFav: "Legg til i favoritter", removeFav: "Fjern fra favoritter",
+    noFav: "Trykk ☆ på en løype for å legge den her.", favFailed: "Kunne ikke lagre favoritt",
     title: "Skiløyper", find: "Finn skiløype, klubb eller sted…", zoomIn: "Zoom inn", zoomOut: "Zoom ut",
     showMine: "Vis alle mine løyper", myPosition: "Min posisjon", searchArea: "Søk i dette området",
     loading: "Henter løyper…", retry: "Feilet, prøv igjen", noHits: "Ingen treff.", showArea: "vis området",
@@ -138,6 +143,15 @@ const STYLE = `
   .lang button[aria-pressed="true"]{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);cursor:default}
   .live{font-size:.8em;font-weight:600;color:#2e9d3a}
   .live.recent{color:#d08a00}
+  .findrow{display:flex;gap:8px}
+  .findrow button{flex:none;width:40px;font-size:18px;color:var(--secondary-text-color)}
+  button.on,.star.on{color:#f5a800}
+  .favs{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px;align-items:center}
+  .chip{display:flex;gap:6px;align-items:center;border-radius:999px;font-size:.9em}
+  .chip .dot{width:10px;height:10px}
+  .chip img{width:18px;height:18px}
+  .chip.sel{border-color:var(--primary-color,#03a9f4);box-shadow:0 0 0 1px var(--primary-color,#03a9f4)}
+  .star{border:0;background:transparent;font-size:22px;line-height:1;padding:4px;color:var(--secondary-text-color);flex:none}
   [hidden]{display:none!important}
 `;
 
@@ -170,6 +184,7 @@ class SkitracksCard extends HTMLElement {
     this._build();
     this._setTitle();
     this._renderList();
+    this._renderFavorites();
     this._draw();
   }
 
@@ -242,7 +257,21 @@ class SkitracksCard extends HTMLElement {
       if (e.key === "Escape") this._hits.hidden = true;
       if (e.key === "Enter") { clearTimeout(this._typing); this._search(); }
     });
-    find.append(this._input, this._hits);
+    const star = el("button", "", "★");
+    star.title = this._t.favorites;
+    star.setAttribute("aria-pressed", String(this._favShown));
+    star.classList.toggle("on", this._favShown);
+    star.addEventListener("click", () => {
+      try { localStorage.setItem(FAV_KEY, this._favShown ? "0" : "1"); } catch { /* private mode */ }
+      star.classList.toggle("on", this._favShown);
+      star.setAttribute("aria-pressed", String(this._favShown));
+      this._renderFavorites();
+    });
+    const findRow = el("div", "findrow");
+    findRow.append(this._input, star);
+    find.append(findRow, this._hits);
+    this._favs = el("div", "favs");
+    this._favs.hidden = true;
 
     this._map = el("div", "map");
     this._map.style.height = `${this._config.height}px`;
@@ -276,7 +305,7 @@ class SkitracksCard extends HTMLElement {
     }
     this._list = el("div", "list");
     this._list.hidden = !this._config.show_list;
-    card.append(head, find, this._map, legend, this._list);
+    card.append(head, find, this._favs, this._map, legend, this._list);
     root.append(card);
     this._drag();
     this._observer = new ResizeObserver(() => {
@@ -293,6 +322,7 @@ class SkitracksCard extends HTMLElement {
       if (!entries.some((e) => e.entry_id === this._entry)) this._entry = entries[0]?.entry_id;
       this._entries = entries;
       this._fillPicker();
+      this._loadFavorites();
       const first = !this._data;
       const data = await this._hass.callWS({ type: "skitracks/data", entry_id: this._entry });
       const moved = this._data && this._data.center.join() !== data.center.join();
@@ -305,6 +335,72 @@ class SkitracksCard extends HTMLElement {
       this._list.hidden = false;
       this._list.replaceChildren(el("div", "msg", `${this._t.loadFailed}: ${err.message || err.code}`));
     }
+  }
+
+  get _favShown() {
+    try { return localStorage.getItem(FAV_KEY) !== "0"; } catch { return true; }
+  }
+
+  async _loadFavorites() {
+    const changes = this._favChanges || 0;
+    try {
+      const list = await this._hass.callWS({ type: "skitracks/favorites" });
+      if (changes !== (this._favChanges || 0)) return; // a star was tapped meanwhile
+      this._favorites = list;
+    } catch { return; } // the map still works without them
+    this._renderFavorites();
+    this._renderList();
+  }
+
+  _isFavorite(id) { return (this._favorites || []).some((f) => f.id === id); }
+
+  async _toggleFavorite(n) {
+    const favorite = !this._isFavorite(n.id);
+    this._favChanges = (this._favChanges || 0) + 1;
+    const change = this._favChanges;
+    const before = this._favorites || [];
+    this._favorites = favorite
+      ? [...before, { id: n.id, name: n.name, lat: n.lat, lon: n.lon, last_groomed: n.last_groomed, machine: n.machine }]
+      : before.filter((f) => f.id !== n.id);
+    this._renderFavorites();
+    this._renderList();
+    try {
+      const list = await this._hass.callWS({
+        type: "skitracks/favorites/set", favorite, network_id: n.id, name: n.name, lat: n.lat, lon: n.lon,
+      });
+      if (change === this._favChanges) this._favorites = list;
+    } catch (err) {
+      this._favorites = before;
+      this._renderList();
+      this._renderFavorites();
+      this._favs.hidden = false;
+      this._favs.append(el("span", "sub", `${this._t.favFailed}: ${err.message || err.code}`));
+      return;
+    }
+    this._renderFavorites();
+    this._renderList();
+  }
+
+  _renderFavorites() {
+    if (!this._favs) return;
+    this._favs.hidden = !this._favShown || !this._favorites;
+    const chips = (this._favorites || []).map((f) => {
+      const chip = el("button", `chip${f.id === this._selected ? " sel" : ""}`);
+      const dot = el("span", "dot");
+      dot.style.background = colour(f.last_groomed);
+      chip.append(dot, f.name);
+      chip.title = `${ago(f.last_groomed, this._t)}`;
+      if (f.machine?.state === "active") {
+        const img = el("img");
+        img.src = ICONS[1];
+        img.alt = this._t.now;
+        chip.title = this._t.now;
+        chip.append(img);
+      }
+      chip.addEventListener("click", () => this._open(f));
+      return chip;
+    });
+    this._favs.replaceChildren(...(chips.length ? chips : [el("span", "sub", this._t.noFav)]));
   }
 
   _fillPicker() {
@@ -324,6 +420,7 @@ class SkitracksCard extends HTMLElement {
     this._setTitle();
     this._fit();
     this._renderList();
+    this._renderFavorites();
   }
 
   async _search() {
@@ -401,6 +498,7 @@ class SkitracksCard extends HTMLElement {
         this._draw();
       }
       this._hit = hit;
+      this._renderFavorites();
       this._setTitle();
       this._here_btn.hidden = true;
       this._renderList();
@@ -440,7 +538,12 @@ class SkitracksCard extends HTMLElement {
       const right = el("div", "right");
       const groomed = n.last_groomed ? `${ago(n.last_groomed, this._t)} · ${when(n.last_groomed, this._lang)}` : this._t.unknown;
       right.append(el("div", "", groomed), el("div", "sub", `${n.groomed_24h_km} / ${n.total_km} ${this._t.lastDay}`));
-      row.append(dot, name, right);
+      const fav = this._isFavorite(n.id);
+      const star = el("button", `star${fav ? " on" : ""}`, fav ? "★" : "☆");
+      star.title = fav ? this._t.removeFav : this._t.addFav;
+      star.setAttribute("aria-label", `${star.title}: ${n.name}`);
+      star.addEventListener("click", (e) => { e.stopPropagation(); this._toggleFavorite(n); });
+      row.append(dot, name, right, star);
       row.addEventListener("click", () => {
         this._selected = this._selected === n.id ? null : n.id;
         if (this._selected) {
@@ -449,6 +552,7 @@ class SkitracksCard extends HTMLElement {
         }
         this._draw();
         this._renderList();
+        this._renderFavorites();
       });
       return row;
     });

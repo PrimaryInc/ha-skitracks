@@ -202,3 +202,27 @@ def with_machines(networks: list[dict[str, Any]], machines: list[dict[str, Any]]
         best = min(here, key=lambda m: m["state"] != "active", default=None)
         out.append({**net, "machine": {k: best[k] for k in ("name", "state", "seen")} if best else None})
     return out
+
+
+def newly_active(
+    last_active: dict[int, datetime | None], networks: list[dict[str, Any]], now: datetime
+) -> list[dict[str, Any]]:
+    """Networks where a machine has just started, updating last_active in place.
+
+    Nothing is reported the first time a network is seen (just added, or after a
+    restart), nor when a machine was also there within the last hour.
+    """
+    started = []
+    for net in networks:
+        active = bool(net["machine"] and net["machine"]["state"] == "active")
+        if net["id"] not in last_active:
+            last_active[net["id"]] = now if active else None
+            continue
+        if active:
+            last = last_active[net["id"]]
+            if last is None or now - last > timedelta(hours=1):
+                started.append(net)
+            last_active[net["id"]] = now
+    for gone in set(last_active) - {n["id"] for n in networks}:
+        del last_active[gone]
+    return started
