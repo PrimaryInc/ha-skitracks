@@ -101,3 +101,15 @@ def test_newly_active():
     assert tracks.newly_active(seen, [net("active")], later(165)) == []
     tracks.newly_active(seen, [], later(170))
     assert seen == {}
+
+
+def test_live_list_keeps_only_tracks_with_a_working_machine():
+    def net(i, distance):
+        return {"id": i, "customer": i, "distance_km": distance, "runs": [{"p": [[60.0 + i, 10.0]]}]}
+
+    def machine(i, state):
+        return {"customer": i, "lat": 60.0 + i, "lon": 10.0, "state": state, "name": "m", "seen": "x"}
+
+    out = tracks.live_list([net(1, 9), net(2, 5), net(3, 1)], [machine(1, "active"), machine(2, "active"), machine(3, "standby")])
+    assert [n["id"] for n in out] == [2, 1]
+    assert "runs" not in out[0]

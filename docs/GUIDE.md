@@ -57,6 +57,12 @@ The map is easiest to use on a wide view, for example a view of type **Panel**.
 **Machine icons** show grooming machines that reported a position in the last hour. "Being prepared
 now" means within the last 15 minutes. Positions can be a few minutes behind.
 
+### Being prepared now
+
+Below your own tracks, open **Being prepared now in Norway** to see every track with a machine that
+reported in the last 15 minutes, nearest first. Tap a row to show it on the map. The list is only
+looked up while it is open, and is refreshed at most every 3 minutes.
+
 ## 5. Favourites
 
 Tap **☆** next to a track. It appears as a chip under the search box; tap the chip to jump there.

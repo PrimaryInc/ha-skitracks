@@ -8,9 +8,11 @@ const AGES = [
   [168, "#3AA0FF"], [360, "#7570B3"], [Infinity, "#666666"],
 ];
 const FAV_KEY = "skitracks-card-favorites-shown";
+const LIVE_KEY = "skitracks-card-live-open";
 const TEXT = {
   en: {
     sport: "Cross-country skiing",
+    liveTitle: "Being prepared now in Norway", liveNone: "No machines are working right now.",
     favorites: "Show or hide favourites", addFav: "Add to favourites", removeFav: "Remove from favourites",
     noFav: "Tap ☆ on a track to add it here.", favFailed: "Could not save favourite",
     title: "Ski tracks", find: "Find a cross-country track, club or place…", zoomIn: "Zoom in", zoomOut: "Zoom out",
@@ -27,6 +29,7 @@ const TEXT = {
   },
   no: {
     sport: "Langrenn",
+    liveTitle: "Prepareres nå i Norge", liveNone: "Ingen maskiner er ute akkurat nå.",
     favorites: "Vis eller skjul favoritter", addFav: "Legg til i favoritter", removeFav: "Fjern fra favoritter",
     noFav: "Trykk ☆ på en løype for å legge den her.", favFailed: "Kunne ikke lagre favoritt",
     title: "Skiløyper", find: "Finn langrennsløype, klubb eller sted…", zoomIn: "Zoom inn", zoomOut: "Zoom ut",
@@ -134,6 +137,8 @@ const STYLE = `
   .sub{font-size:.8em;color:var(--secondary-text-color)}
   .right{text-align:right;white-space:nowrap}
   .msg{padding:16px}
+  .livehead{display:block;width:100%;text-align:left;font-weight:600;padding:10px 16px;border:0;border-radius:0;
+    border-top:1px solid var(--divider-color);background:transparent}
   .find{position:relative;padding:0 16px 10px}
   .find input{box-sizing:border-box;width:100%;font:inherit;color:var(--primary-text-color);
     background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px}
@@ -188,6 +193,7 @@ class SkitracksCard extends HTMLElement {
     this._setTitle();
     this._renderList();
     this._renderFavorites();
+    this._renderLive();
     this._draw();
   }
 
@@ -310,7 +316,16 @@ class SkitracksCard extends HTMLElement {
     }
     this._list = el("div", "list");
     this._list.hidden = !this._config.show_list;
-    card.append(head, find, this._favs, this._map, legend, this._list);
+    this._liveHead = el("button", "livehead");
+    this._liveHead.hidden = !this._config.show_list;
+    this._liveHead.addEventListener("click", () => {
+      try { localStorage.setItem(LIVE_KEY, this._liveOpen ? "0" : "1"); } catch { return; }
+      this._renderLive();
+      this._loadLive();
+    });
+    this._liveList = el("div", "list");
+    card.append(head, find, this._favs, this._map, legend, this._list, this._liveHead, this._liveList);
+    this._renderLive();
     root.append(card);
     this._drag();
     this._observer = new ResizeObserver(() => {
@@ -328,6 +343,7 @@ class SkitracksCard extends HTMLElement {
       this._entries = entries;
       this._fillPicker();
       this._loadFavorites();
+      this._loadLive();
       const first = !this._data;
       const data = await this._hass.callWS({ type: "skitracks/data", entry_id: this._entry });
       const moved = this._data && this._data.center.join() !== data.center.join();
@@ -340,6 +356,55 @@ class SkitracksCard extends HTMLElement {
       this._list.hidden = false;
       this._list.replaceChildren(el("div", "msg", `${this._t.loadFailed}: ${err.message || err.code}`));
     }
+  }
+
+  get _liveOpen() {
+    try { return localStorage.getItem(LIVE_KEY) === "1"; } catch { return false; }
+  }
+
+  // Only fetched while the section is open, since it looks up every working machine.
+  async _loadLive() {
+    if (!this._config.show_list || !this._liveOpen || this._liveBusy) return;
+    this._liveBusy = true;
+    try {
+      this._live = await this._hass.callWS({ type: "skitracks/live", entry_id: this._entry });
+      this._liveError = null;
+    } catch (err) {
+      this._liveError = err.message || err.code;
+    } finally {
+      this._liveBusy = false;
+    }
+    this._renderLive();
+  }
+
+  _renderLive() {
+    const open = this._liveOpen;
+    const count = open && this._live ? ` (${this._live.length})` : "";
+    this._liveHead.textContent = `${open ? "▾" : "▸"} ${this._t.liveTitle}${count}`;
+    this._liveHead.setAttribute("aria-expanded", String(open));
+    this._liveList.hidden = !open || !this._config.show_list;
+    if (!open) return;
+    if (!this._live) {
+      const text = this._liveError ? `${this._t.loadFailed}: ${this._liveError}` : this._t.loading;
+      this._liveList.replaceChildren(el("div", "msg", text));
+      return;
+    }
+    const rows = this._live.map((n) => {
+      const row = el("div", "row");
+      const dot = el("div", "dot");
+      dot.style.background = colour(n.last_groomed);
+      const name = el("div", "name");
+      name.append(el("div", "", n.name), el("div", "sub", [n.club, `${n.distance_km} ${this._t.away}`].filter(Boolean).join(" · ")));
+      const right = el("div", "right");
+      right.append(el("div", "live", `● ${ago(n.machine.seen, this._t)}`), el("div", "sub", `${n.groomed_24h_km} / ${n.total_km} ${this._t.lastDay}`));
+      row.append(dot, name, right);
+      row.addEventListener("click", async () => {
+        await this._open(n);
+        this._map.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+      return row;
+    });
+    this._liveList.replaceChildren(...(rows.length ? rows : [el("div", "msg", this._t.liveNone)]));
   }
 
   get _favShown() {

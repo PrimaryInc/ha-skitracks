@@ -47,6 +47,17 @@ def answer(msg):
             net = next((n for n in nets if n["id"] == item["id"]), {})
             out.append({**item, "last_groomed": net.get("last_groomed"), "machine": net.get("machine")})
         return out
+    if kind == "live":
+        now = datetime.datetime.now(datetime.timezone.utc)
+        machines = [m for m in tracks.active_groomers(
+            call("Route/Maintainers")["RouteNetworkMaintainers"], *HOME, 40000, now) if m["state"] == "active"][:40]
+        raw = {}
+        for m in machines:
+            box = tracks.bounding_box(m["lat"], m["lon"], 1.5)
+            for n in call("Route/NetworksInArea", {**box, "IncludeSegments": True})["RouteNetworks"]:
+                if n.get("CustomerID") == m["customer"]:
+                    raw[n["RouteNetworkID"]] = n
+        return tracks.live_list([tracks.build_network(n, *HOME, now) for n in raw.values()], machines)
     if kind == "data":
         return area(tracks.bounding_box(*HOME, RADIUS))
     if kind == "search":

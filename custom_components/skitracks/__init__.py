@@ -21,11 +21,12 @@ from . import api, tracks
 from .const import DOMAIN, MODE_NEARBY, MOVE_THRESHOLD_KM
 from .coordinator import SkitracksConfigEntry, SkitracksCoordinator
 from .favorites import Favorites
+from .live import async_live
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 CARD_URL = f"/{DOMAIN}_static/skitracks-card.js"
-CARD_VERSION = "0.5.2"
+CARD_VERSION = "0.6.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -41,6 +42,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_data)
     websocket_api.async_register_command(hass, ws_search)
     websocket_api.async_register_command(hass, ws_area)
+    websocket_api.async_register_command(hass, ws_live)
     return True
 
 
@@ -115,6 +117,18 @@ async def ws_set_favorite(hass: HomeAssistant, connection, msg: dict) -> None:
         connection.send_error(msg["id"], "too_many", str(err))
         return
     connection.send_result(msg["id"], _favorites(hass))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "skitracks/live", vol.Optional("entry_id"): str}
+)
+@websocket_api.async_response
+async def ws_live(hass: HomeAssistant, connection, msg: dict) -> None:
+    lat, lon = _home(hass, msg.get("entry_id"))
+    try:
+        connection.send_result(msg["id"], await async_live(hass, lat, lon))
+    except api.SkitracksError as err:
+        connection.send_error(msg["id"], "cannot_connect", str(err))
 
 
 def _home(hass: HomeAssistant, entry_id: str | None) -> tuple[float, float]:

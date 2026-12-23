@@ -226,3 +226,13 @@ def newly_active(
     for gone in set(last_active) - {n["id"] for n in networks}:
         del last_active[gone]
     return started
+
+
+def live_list(networks: list[dict[str, Any]], machines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Networks with a machine working on them right now, nearest first, without geometry."""
+    out = [
+        {k: v for k, v in net.items() if k != "runs"}
+        for net in with_machines(networks, machines)
+        if net["machine"] and net["machine"]["state"] == "active"
+    ]
+    return sorted(out, key=lambda n: n["distance_km"])

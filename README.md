@@ -8,6 +8,7 @@ A Home Assistant integration with its own map card, using the public ViaTracks d
 - 🗺️ Map of tracks, coloured by how long ago they were groomed
 - 🚜 Grooming machines shown on the map while they are working
 - 🔍 Search any track, club or place
+- ❄️ List of every track being prepared right now
 - ⭐ Favourite tracks, with a "being prepared" sensor each
 - 🔔 Event for phone alerts when a machine starts on a favourite
 - 🇬🇧 🇳🇴 English and Norwegian
