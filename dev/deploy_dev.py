@@ -20,9 +20,10 @@ RENAMES = [
     ("__init__.py", '"skitracks/', '"skitracks_dev/'),
     ("__init__.py", "/skitracks-card.js", "/skitracks-card-dev.js"),
     ("__init__.py", '"frontend" / "skitracks-card.js"', '"frontend" / "skitracks-card-dev.js"'),
+    # Storage keys first, or this would also rename the new tag.
+    ("skitracks-card.js", '"skitracks-card-', '"skitracks-dev-card-'),
     ("skitracks-card.js", 'const TAG = "skitracks-card"', 'const TAG = "skitracks-card-dev"'),
     ("skitracks-card.js", '"skitracks/', '"skitracks_dev/'),
-    ("skitracks-card.js", '"skitracks-card-', '"skitracks-dev-card-'),
     ("skitracks-card.js", 'name: "Skitracks"', 'name: "Skitracks (DEV)"'),
     ("config_flow.py", 'f"Ski tracks near {place}"', 'f"DEV ski tracks near {place}"'),
     ("binary_sensor.py", '"Ski track favourites"', '"DEV ski track favourites"'),
@@ -45,6 +46,10 @@ for name, old, new in RENAMES:
 manifest = json.loads(files[pathlib.Path("manifest.json")])
 manifest.update(domain="skitracks_dev", name="Skitracks (DEV)", version=manifest["version"] + "-dev")
 files[pathlib.Path("manifest.json")] = (json.dumps(manifest, indent=2) + "\n").encode()
+
+card = next(data for path, data in files.items() if path.name == "skitracks-card.js")
+if b'const TAG = "skitracks-card-dev";' not in card:
+    sys.exit("The dev card has the wrong tag")
 
 for relative, data in files.items():
     if relative.name == "skitracks-card.js":
