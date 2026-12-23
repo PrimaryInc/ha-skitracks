@@ -57,6 +57,47 @@ const when = (iso, lang) => {
     ...(old ? { day: "numeric", month: "short" } : { weekday: "short" }), hour: "2-digit", minute: "2-digit",
   });
 };
+// Machines seen from above, nose up (north), 64 x 64. They are turned to the reported heading.
+const svg = (body) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 64 64">${body}</svg>`
+);
+const box = (x, y, w, h, fill, r = 2) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="#fff" stroke-width="0.9"/>`;
+const shape = (d, fill) => `<path d="${d}" fill="${fill}" stroke="#fff" stroke-width="0.9" stroke-linejoin="round"/>`;
+// Track belt with cross treads.
+const belt = (x, y, w, h) => box(x, y, w, h, "#2b3238", 4) +
+  Array.from({ length: Math.floor((h - 4) / 4) }, (_, i) =>
+    `<path d="M${x + 1.5} ${y + 4 + i * 4}h${w - 3}" stroke="#6c7880" stroke-width="1.2"/>`).join("");
+const ICONS = {
+  // 1: snow groomer with front blade, two tracks, cab and rear tiller
+  1: svg(
+    shape("M7 13 L12 7 Q32 2 52 7 L57 13 L52 14 Q32 9 12 14 Z", "#e8791e") + // blade
+    box(29.5, 10, 5, 9, "#8e1b1b", 1) + // blade arm
+    belt(12, 16, 12, 32) + belt(40, 16, 12, 32) +
+    box(20, 18, 24, 27, "#b92a25", 4) + // body
+    box(24, 23, 16, 15, "#e0463c", 3) + // cab roof
+    box(26.5, 25, 11, 4.5, "#bfe6ff", 1) + // windscreen
+    `<circle cx="32" cy="34" r="2.2" fill="#ffb300"/>` + // beacon
+    box(30, 45, 4, 9, "#8e1b1b", 1) + // tiller arm
+    box(14, 52, 36, 3.5, "#b92a25", 1) +
+    box(12, 49, 7, 11, "#8e1b1b") + box(45, 49, 7, 11, "#8e1b1b")
+  ),
+  // 2: snowmobile with two skis and one belt
+  2: svg(
+    box(15, 6, 5, 22, "#e8791e", 2.5) + box(44, 6, 5, 22, "#e8791e", 2.5) +
+    box(18, 19, 28, 3, "#2b3238", 1) + belt(24, 32, 16, 27) +
+    shape("M32 9 Q42 12 42 26 L39 48 H25 L22 26 Q22 12 32 9 Z", "#e0463c") +
+    shape("M26 22 Q32 17 38 22 L36 27 H28 Z", "#bfe6ff") +
+    box(19, 29, 26, 3, "#2b3238", 1) + box(28, 36, 8, 14, "#2b3238", 3)
+  ),
+  // 3: ATV with four wheels
+  3: svg(
+    box(12, 10, 11, 18, "#2b3238", 4) + box(41, 10, 11, 18, "#2b3238", 4) +
+    box(12, 37, 11, 18, "#2b3238", 4) + box(41, 37, 11, 18, "#2b3238", 4) +
+    shape("M24 10 H40 L45 22 L39 30 L45 44 L40 54 H24 L19 44 L25 30 L19 22 Z", "#e0463c") +
+    box(17, 22, 30, 3, "#2b3238", 1) + box(27, 33, 10, 14, "#2b3238", 3)
+  ),
+};
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -501,6 +542,18 @@ class SkitracksCard extends HTMLElement {
     }, { passive: false });
   }
 
+  _icon(type) {
+    const key = ICONS[type] ? type : 1;
+    this._icons = this._icons || {};
+    if (!this._icons[key]) {
+      const img = new Image();
+      img.onload = () => this._draw();
+      img.src = ICONS[key];
+      this._icons[key] = img;
+    }
+    return this._icons[key];
+  }
+
   _tile(z, x, y) {
     const key = `${z}/${x}/${y}`;
     let img = this._tiles.get(key);
@@ -584,19 +637,36 @@ class SkitracksCard extends HTMLElement {
     };
     for (const machine of this._shown.groomers) {
       const active = machine.state === "active";
-      const [x, y] = dot(machine.lat, machine.lon, active ? "#2e9d3a" : "#d08a00", active ? 11 : 9);
-      g.fillStyle = "#fff";
-      g.font = "bold 10px sans-serif";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText("P", x, y);
+      const [x, y] = screen(machine.lat, machine.lon);
+      const icon = this._icon(machine.type);
+      g.save();
+      g.translate(x, y);
+      g.rotate(((machine.course || 0) * Math.PI) / 180);
+      if (active) { // work lights in front of a machine that is out now
+        const beam = g.createRadialGradient(0, -26, 2, 0, -26, 46);
+        beam.addColorStop(0, "rgba(255,160,0,0.7)");
+        beam.addColorStop(1, "rgba(255,160,0,0)");
+        g.fillStyle = beam;
+        g.beginPath();
+        g.moveTo(0, -22);
+        g.arc(0, -22, 50, -Math.PI * 0.78, -Math.PI * 0.22);
+        g.closePath();
+        g.fill();
+      }
+      g.globalAlpha = active ? 1 : 0.65; // faded once it has stopped reporting
+      g.shadowColor = "rgba(0,0,0,0.45)";
+      g.shadowBlur = 5;
+      if (icon.complete && icon.naturalWidth) g.drawImage(icon, -33, -33, 66, 66);
+      g.restore();
       const label = `${machine.name || this._t.machine} · ${ago(machine.seen, this._t)}`;
       g.font = "11px sans-serif";
       const half = g.measureText(label).width / 2 + 4;
       g.fillStyle = "#13222a";
-      g.fillRect(x - half, y + 13, half * 2, 16);
+      g.fillRect(x - half, y + 37, half * 2, 16);
       g.fillStyle = "#fff";
-      g.fillText(label, x, y + 21);
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(label, x, y + 45);
     }
     dot(...this._shown.center, "#e53935", 6);
     if (this._here) dot(...this._here, "#1e88e5", 6);

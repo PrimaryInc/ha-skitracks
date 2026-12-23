@@ -177,6 +177,9 @@ def active_groomers(
         out.append({
             "name": item.get("Description") or "", "lat": y, "lon": x, "seen": seen.isoformat(),
             "customer": item.get("CustomerID"),
+            # 1 snow groomer, 2 snowmobile, 3 ATV
+            "type": item.get("RouteNetworkMaintainerTypeID"),
+            "course": item.get("LastCourse"),
             # Same split as Skiappen: reporting in the last 15 minutes means it is working.
             "state": "active" if now - seen <= timedelta(minutes=15) else "standby",
         })
